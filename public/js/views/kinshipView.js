@@ -27,28 +27,30 @@ function clearPrefetchCache() {
   prefetchInFlightKey = null;
 }
 
+let latestAnimeList = [];
+
 export function initKinshipView() {
   if (initialized) return;
   initialized = true;
 
+  const tagSelect = document.getElementById('kinshipTagSelect');
   const sortSelect = document.getElementById('kinshipSort');
-  const animeSelect = document.getElementById('kinshipAnimeFilter');
   const limitSelect = document.getElementById('kinshipLimit');
   const searchInput = document.getElementById('kinshipSearch');
-  const pillsBar = document.getElementById('kinshipPillsBar');
   const btnScanMore = document.getElementById('btnScanMoreTitles');
 
-  pillsBar?.querySelectorAll('.filter-pill').forEach(pill => {
-    pill.addEventListener('click', () => {
-      const tag = pill.getAttribute('data-tag') || 'all';
-      pillsBar.querySelectorAll('.filter-pill').forEach(p => p.classList.remove('active'));
-      pill.classList.add('active');
-      state.kinship.tag = tag;
-      state.kinship.page = 1;
-      clearPrefetchCache();
-      router.setParams({ tag, page: 1 });
-      loadKinshipData();
-    });
+  const animeCombobox = document.getElementById('kinshipAnimeCombobox');
+  const animeTrigger = document.getElementById('kinshipAnimeTrigger');
+  const animeDropdown = document.getElementById('kinshipAnimeDropdown');
+  const animeSearchInput = document.getElementById('kinshipAnimeSearchInput');
+
+  tagSelect?.addEventListener('change', (e) => {
+    const tag = e.target.value || 'all';
+    state.kinship.tag = tag;
+    state.kinship.page = 1;
+    clearPrefetchCache();
+    router.setParams({ tag, page: 1 });
+    loadKinshipData();
   });
 
   sortSelect?.addEventListener('change', (e) => {
@@ -65,11 +67,54 @@ export function initKinshipView() {
     loadKinshipData();
   });
 
-  animeSelect?.addEventListener('change', (e) => {
-    state.kinship.animeId = e.target.value;
-    state.kinship.page = 1;
-    clearPrefetchCache();
-    loadKinshipData();
+  // Searchable Anime Combobox with posters from full catalog
+  animeTrigger?.addEventListener('click', (e) => {
+    e.stopPropagation();
+    const isHidden = animeDropdown?.classList.contains('hidden');
+    animeDropdown?.classList.toggle('hidden');
+    if (isHidden) {
+      renderAnimeDropdownOptions(latestAnimeList);
+      setTimeout(() => animeSearchInput?.focus(), 40);
+    }
+  });
+
+  document.addEventListener('click', (e) => {
+    if (animeCombobox && !animeCombobox.contains(e.target)) {
+      animeDropdown?.classList.add('hidden');
+    }
+  });
+
+  let animeSearchTimer = null;
+  animeSearchInput?.addEventListener('input', (e) => {
+    const q = e.target.value.trim();
+    clearTimeout(animeSearchTimer);
+    if (!q) {
+      renderAnimeDropdownOptions(latestAnimeList);
+      return;
+    }
+    const localMatches = latestAnimeList.filter(a =>
+      (a.animeRu || '').toLowerCase().includes(q.toLowerCase()) ||
+      (a.anime || '').toLowerCase().includes(q.toLowerCase())
+    );
+    renderAnimeDropdownOptions(localMatches, q.length >= 2 ? '⏳ Ищем в каталоге аниме...' : '');
+
+    if (q.length >= 2) {
+      animeSearchTimer = setTimeout(async () => {
+        try {
+          const res = await api.getTitles({ search: q, limit: 12, page: 1 });
+          const catalogItems = (res.titles || []).map(t => ({
+            id: Number(t.id),
+            anime: t.name,
+            animeRu: t.russian || t.name,
+            animeImage: t.image?.preview || t.image?.original || '',
+            year: t.aired_on ? t.aired_on.split('-')[0] : '',
+            kind: (t.kind || '').toUpperCase(),
+            count: latestAnimeList.find(x => Number(x.id) === Number(t.id))?.count || 0
+          }));
+          renderAnimeDropdownOptions(catalogItems);
+        } catch (_) {}
+      }, 260);
+    }
   });
 
   let searchTimeout = null;
@@ -107,10 +152,8 @@ export async function renderKinshipView(params = {}) {
 
   if (params.tag) {
     state.kinship.tag = params.tag;
-    const pillsBar = document.getElementById('kinshipPillsBar');
-    pillsBar?.querySelectorAll('.filter-pill').forEach(p => {
-      p.classList.toggle('active', p.getAttribute('data-tag') === params.tag);
-    });
+    const tagSelect = document.getElementById('kinshipTagSelect');
+    if (tagSelect) tagSelect.value = params.tag;
   }
 
   if (params.page) {
@@ -403,8 +446,8 @@ export function renderPairsGrid(container, pairs) {
 }
 
 function updatePillCounts(counts) {
-  const pillsBar = document.getElementById('kinshipPillsBar');
-  if (!pillsBar) return;
+  const tagSelect = document.getElementById('kinshipTagSelect');
+  if (!tagSelect) return;
   const baseLabels = {
     all: '🌐 Все связи',
     mother: '👑 Все мамы',
@@ -421,30 +464,93 @@ function updatePillCounts(counts) {
     adoptive: '🧬 Приёмная семья',
     clans: '🏛️ Кланы и семьи'
   };
-  pillsBar.querySelectorAll('.filter-pill').forEach(pill => {
-    const tag = pill.getAttribute('data-tag');
+  tagSelect.querySelectorAll('option').forEach(opt => {
+    const tag = opt.value;
     const base = baseLabels[tag];
     if (base && typeof counts[tag] === 'number') {
-      pill.innerHTML = `${base} <span class="pill-count">${counts[tag]}</span>`;
+      opt.textContent = `${base} (${counts[tag]})`;
     }
   });
 }
 
 function populateAnimeFilterList(list) {
-  const animeSelect = document.getElementById('kinshipAnimeFilter');
-  if (!animeSelect || !list || list.length === 0) return;
+  if (!list || list.length === 0) return;
+  latestAnimeList = list;
+  const dropdown = document.getElementById('kinshipAnimeDropdown');
+  if (dropdown && !dropdown.classList.contains('hidden')) {
+    const q = document.getElementById('kinshipAnimeSearchInput')?.value?.trim() || '';
+    if (!q) renderAnimeDropdownOptions(list);
+  }
+}
 
-  const currentVal = animeSelect.value || 'all';
-  animeSelect.innerHTML = '<option value="all">🎬 Все тайтлы (' + list.length + ')</option>';
-  list.forEach(item => {
-    const opt = document.createElement('option');
-    opt.value = item.id && item.id > 0 ? String(item.id) : (item.animeRu || item.anime);
-    opt.textContent = item.count > 0
-      ? `🎬 ${item.animeRu || item.anime} (${item.count})`
-      : `🎬 ${item.animeRu || item.anime} (сканировать)`;
-    animeSelect.appendChild(opt);
+function renderAnimeDropdownOptions(list, noteText = '') {
+  const optionsWrap = document.getElementById('kinshipAnimeOptions');
+  if (!optionsWrap) return;
+
+  const currentVal = String(state.kinship.animeId || 'all');
+  let html = `
+    <button type="button" class="anime-option-item ${currentVal === 'all' ? 'active' : ''}" data-val="all" data-label="🎬 Все тайтлы">
+      <div class="anime-option-poster" style="display:flex; align-items:center; justify-content:center; font-size:1.1rem;">🎬</div>
+      <div class="anime-option-meta">
+        <span class="anime-option-title">Все тайтлы (${latestAnimeList.length || 100}+)</span>
+        <span class="anime-option-sub">Показать связи по всем аниме</span>
+      </div>
+    </button>
+  `;
+
+  if (noteText) {
+    html += `<div style="padding:6px 10px; font-size:0.78rem; color:var(--cyan-light);">${noteText}</div>`;
+  }
+
+  (list || []).slice(0, 40).forEach(item => {
+    const val = item.id && item.id > 0 ? String(item.id) : (item.animeRu || item.anime);
+    const title = item.animeRu || item.anime || 'Аниме';
+    const imgUrl = item.animeImage ? normalizeImageUrl(item.animeImage) : (item.id > 0 ? normalizeImageUrl(`https://shikimori.io/system/animes/preview/${item.id}.jpg`) : '');
+    const subParts = [];
+    if (item.kind) subParts.push(item.kind);
+    if (item.year) subParts.push(item.year);
+    subParts.push(item.count > 0 ? `Связей: ${item.count}` : 'Сканировать по выбору');
+
+    html += `
+      <button type="button" class="anime-option-item ${currentVal === val ? 'active' : ''}" data-val="${val}" data-label="${encodeURIComponent(title)}" data-img="${imgUrl}">
+        ${imgUrl
+          ? `<img class="anime-option-poster" src="${imgUrl}" ${imgFallbackAttr()} alt="${title}" loading="lazy" />`
+          : `<div class="anime-option-poster" style="display:flex; align-items:center; justify-content:center;">🎬</div>`
+        }
+        <div class="anime-option-meta">
+          <span class="anime-option-title" title="${title}">${title}</span>
+          <span class="anime-option-sub">${subParts.join(' · ')}</span>
+        </div>
+      </button>
+    `;
   });
-  animeSelect.value = currentVal;
+
+  if (!noteText && (!list || list.length === 0)) {
+    html += `<div style="padding:12px; text-align:center; font-size:0.82rem; color:var(--text-muted);">Тайтлы не найдены. Попробуйте другое название.</div>`;
+  }
+
+  optionsWrap.innerHTML = html;
+
+  optionsWrap.querySelectorAll('.anime-option-item').forEach(btn => {
+    btn.addEventListener('click', () => {
+      const val = btn.getAttribute('data-val') || 'all';
+      const label = val === 'all' ? '🎬 Все тайтлы' : decodeURIComponent(btn.getAttribute('data-label') || '');
+      const img = btn.getAttribute('data-img') || '';
+
+      const triggerLabel = document.getElementById('kinshipAnimeTriggerLabel');
+      if (triggerLabel) {
+        triggerLabel.innerHTML = (val !== 'all' && img)
+          ? `<span style="display:inline-flex; align-items:center; gap:7px; min-width:0;"><img src="${img}" class="anime-combobox-trigger-img" /> <span style="overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">${label}</span></span>`
+          : label;
+      }
+
+      document.getElementById('kinshipAnimeDropdown')?.classList.add('hidden');
+      state.kinship.animeId = val;
+      state.kinship.page = 1;
+      clearPrefetchCache();
+      loadKinshipData();
+    });
+  });
 }
 
 async function pollKinshipStatus() {

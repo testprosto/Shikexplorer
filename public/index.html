@@ -210,43 +210,48 @@
           <p class="section-desc">Полномасштабный сборник семейных пар по официальной базе Shikimori в реальном времени: подтверждённые родители, дети, кланы и династии.</p>
         </div>
         <div class="titles-filter-controls">
+          <select id="kinshipTagSelect" class="catalog-select" title="Фильтр родства">
+            <option value="all">🌐 Все связи</option>
+            <option value="mother">👑 Все мамы</option>
+            <option value="mother_son">👑 Мама и сын</option>
+            <option value="mother_daughter">🌷 Мать и дочь</option>
+            <option value="father">⚡ Все отцы</option>
+            <option value="father_son">⚡ Отец и сын</option>
+            <option value="father_daughter">🎀 Отец и дочь</option>
+            <option value="spouses">💍 Муж и жена</option>
+            <option value="brother_sister">🤝 Брат и сестра</option>
+            <option value="brothers">⚔️ Братья</option>
+            <option value="sisters">🌸 Сёстры</option>
+            <option value="grandparent">📜 Дедушка / Бабушка</option>
+            <option value="adoptive">🧬 Приёмная семья</option>
+            <option value="clans">🏛️ Кланы и семьи</option>
+          </select>
           <select id="kinshipSort" class="catalog-select" title="Сортировка">
             <option value="default">🔥 Сначала точные связи</option>
             <option value="anime">🎬 По аниме (А–Я)</option>
             <option value="name">🔤 По имени (А–Я)</option>
           </select>
-          <select id="kinshipAnimeFilter" class="catalog-select" title="Фильтр по аниме">
-            <option value="all">🎬 Все тайтлы</option>
-          </select>
+          <div id="kinshipAnimeCombobox" class="anime-combobox">
+            <button type="button" id="kinshipAnimeTrigger" class="catalog-select anime-combobox-trigger" title="Выбор или поиск тайтла из всего каталога">
+              <span id="kinshipAnimeTriggerLabel">🎬 Все тайтлы</span>
+              <span style="opacity:0.65; font-size:0.75rem;">▼</span>
+            </button>
+            <div id="kinshipAnimeDropdown" class="anime-dropdown-panel hidden">
+              <input id="kinshipAnimeSearchInput" type="search" class="catalog-select anime-dropdown-search" placeholder="Поиск тайтла из каталога (Наруто, Блич...)..." autocomplete="off" />
+              <div id="kinshipAnimeOptions" class="anime-dropdown-options"></div>
+            </div>
+          </div>
           <select id="kinshipLimit" class="catalog-select" title="Карточек на странице">
             <option value="12">12 на стр.</option>
             <option value="18" selected>18 на стр.</option>
             <option value="24">24 на стр.</option>
             <option value="48">48 на стр.</option>
           </select>
-          <input id="kinshipSearch" type="search" class="catalog-select" style="min-width: 220px;" placeholder="Поиск персонажа или любого аниме..." />
-          <button type="button" id="btnScanMoreTitles" class="btn-scan-more" title="Просканировать следующие 15 популярных тайтлов Shikimori">
-            ✨ Сканировать ещё тайтлы
+          <input id="kinshipSearch" type="search" class="catalog-select" style="min-width: 200px;" placeholder="Поиск по имени или паре..." />
+          <button type="button" id="btnScanMoreTitles" class="btn-scan-more" title="Просканировать новые популярные тайтлы Shikimori">
+            ✨ Сканировать ещё
           </button>
         </div>
-      </div>
-
-      <!-- Kinship Filter Pills Bar -->
-      <div class="filter-pills-bar" id="kinshipPillsBar">
-        <button type="button" class="filter-pill active" data-tag="all">🌐 Все связи</button>
-        <button type="button" class="filter-pill highlight-gold" data-tag="mother">👑 Все мамы</button>
-        <button type="button" class="filter-pill" data-tag="mother_son">👑 Мама и сын</button>
-        <button type="button" class="filter-pill" data-tag="mother_daughter">🌷 Мать и дочь</button>
-        <button type="button" class="filter-pill" data-tag="father">⚡ Все отцы</button>
-        <button type="button" class="filter-pill" data-tag="father_son">⚡ Отец и сын</button>
-        <button type="button" class="filter-pill" data-tag="father_daughter">🎀 Отец и дочь</button>
-        <button type="button" class="filter-pill" data-tag="spouses">💍 Муж и жена</button>
-        <button type="button" class="filter-pill" data-tag="brother_sister">🤝 Брат и сестра</button>
-        <button type="button" class="filter-pill" data-tag="brothers">⚔️ Братья</button>
-        <button type="button" class="filter-pill" data-tag="sisters">🌸 Сёстры</button>
-        <button type="button" class="filter-pill" data-tag="grandparent">📜 Дедушка / Бабушка</button>
-        <button type="button" class="filter-pill" data-tag="adoptive">🧬 Приёмная семья</button>
-        <button type="button" class="filter-pill" data-tag="clans">🏛️ Кланы и семьи</button>
       </div>
 
       <!-- Live Kinship Progress Bar (Compact) -->
