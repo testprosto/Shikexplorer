@@ -1,0 +1,70 @@
+/* ========================================================
+   SHIKIMORI EXPLORER — DESIGN SYSTEM VARIABLES
+   ======================================================== */
+
+:root {
+  --bg-body: #07070d;
+  --bg-surface: #0e0e18;
+  --bg-card: rgba(18, 17, 30, 0.85);
+  --bg-card-hover: rgba(26, 25, 44, 0.95);
+  --bg-glass: rgba(18, 17, 32, 0.65);
+  --bg-input: rgba(12, 12, 22, 0.9);
+
+  /* Primary Neon Accents */
+  --accent: #8b5cf6;
+  --accent-light: #a78bfa;
+  --accent-dark: #6d28d9;
+  --accent-rgb: 139, 92, 246;
+
+  /* Vibrant Accents */
+  --pink: #ec4899;
+  --pink-light: #f472b6;
+  --pink-rgb: 236, 72, 153;
+
+  --cyan: #06b6d4;
+  --cyan-light: #22d3ee;
+  --cyan-rgb: 6, 182, 212;
+
+  --blue: #3b82f6;
+  --blue-light: #60a5fa;
+
+  --gold: #f59e0b;
+  --gold-light: #fbbf24;
+
+  --green: #10b981;
+  --green-light: #34d399;
+
+  --red: #ef4444;
+  --red-light: #f87171;
+
+  /* Borders & Lines */
+  --border: rgba(255, 255, 255, 0.08);
+  --border-light: rgba(255, 255, 255, 0.14);
+  --border-glow: rgba(139, 92, 246, 0.35);
+
+  /* Typography */
+  --text-main: #f8fafc;
+  --text-heading: #ffffff;
+  --text-muted: #94a3b8;
+  --text-dim: #64748b;
+
+  --font-main: 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
+  --font-mono: 'Space Grotesk', monospace;
+
+  /* Radii */
+  --radius-xs: 6px;
+  --radius-sm: 10px;
+  --radius-md: 14px;
+  --radius-lg: 20px;
+  --radius-full: 9999px;
+
+  /* Shadows */
+  --shadow-sm: 0 2px 8px rgba(0, 0, 0, 0.4);
+  --shadow-md: 0 8px 24px rgba(0, 0, 0, 0.5);
+  --shadow-lg: 0 16px 40px rgba(0, 0, 0, 0.65);
+  --shadow-glow: 0 0 30px rgba(139, 92, 246, 0.25);
+
+  /* Transitions */
+  --transition-fast: 0.15s cubic-bezier(0.16, 1, 0.3, 1);
+  --transition-normal: 0.25s cubic-bezier(0.16, 1, 0.3, 1);
+}

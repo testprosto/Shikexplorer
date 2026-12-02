@@ -1,13 +1,17 @@
 {
-  "name": "shikimori-title-explorer",
-  "version": "1.1.0",
-  "private": true,
-  "description": "Search anime and manga on Shikimori and explore their characters and family relations",
-  "engines": {
-    "node": "26.x"
-  },
+  "name": "shikimori-explorer",
+  "version": "3.0.0",
+  "description": "Interactive anime genealogical explorer & kinship portal working directly with Shikimori API & live collections",
+  "main": "server.js",
   "scripts": {
-    "start": "node server.js",
-    "dev": "node --watch server.js"
-  }
+    "start": "node server.js"
+  },
+  "keywords": [
+    "anime",
+    "shikimori",
+    "kinship",
+    "family-trees"
+  ],
+  "author": "Senior Engineer",
+  "license": "MIT"
 }

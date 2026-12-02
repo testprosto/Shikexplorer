@@ -1,0 +1,531 @@
+/* Grid Containers */
+.kinship-catalog-grid {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 20px;
+  margin-top: 18px;
+}
+
+@media (min-width: 1580px) {
+  .kinship-catalog-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+.character-grid, .titles-catalog-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(210px, 1fr));
+  gap: 20px;
+  margin-top: 18px;
+}
+
+@media (max-width: 640px) {
+  .character-grid, .titles-catalog-grid {
+    grid-template-columns: repeat(auto-fill, minmax(160px, 1fr));
+    gap: 14px;
+  }
+}
+
+/* 2-Slot Kinship Split Card */
+.kinship-pair-card {
+  background: rgba(18, 17, 34, 0.94);
+  backdrop-filter: blur(14px);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  padding: 20px 24px;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  position: relative;
+  transition: all var(--transition-normal);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.4);
+}
+
+.kinship-pair-card:hover {
+  transform: translateY(-3px);
+  background: rgba(24, 22, 44, 0.98);
+  border-color: var(--border-glow);
+  box-shadow: 0 14px 36px rgba(0, 0, 0, 0.5), 0 0 24px rgba(var(--accent-rgb), 0.2);
+}
+
+.kinship-pair-card.theme-mother-son { border-left: 4px solid var(--pink); }
+.kinship-pair-card.theme-mother-daughter { border-left: 4px solid #d946ef; }
+.kinship-pair-card.theme-father-son { border-left: 4px solid var(--blue); }
+.kinship-pair-card.theme-father-daughter { border-left: 4px solid var(--cyan); }
+.kinship-pair-card.theme-brother-sister { border-left: 4px solid var(--accent); }
+.kinship-pair-card.theme-brothers { border-left: 4px solid #6366f1; }
+.kinship-pair-card.theme-sisters { border-left: 4px solid #f43f5e; }
+.kinship-pair-card.theme-spouses { border-left: 4px solid var(--gold); }
+
+.pair-card-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  flex-wrap: wrap;
+}
+
+.pair-anime-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 14px;
+  border-radius: var(--radius-full);
+  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid var(--border);
+  color: #ffffff;
+  font-size: 0.84rem;
+  font-weight: 700;
+  cursor: pointer;
+  transition: all var(--transition-fast);
+}
+
+.pair-anime-badge:hover {
+  background: rgba(var(--accent-rgb), 0.2);
+  border-color: var(--accent);
+  color: var(--accent-light);
+}
+
+.pair-relation-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 14px;
+  border-radius: var(--radius-full);
+  background: rgba(245, 158, 11, 0.15);
+  border: 1px solid rgba(245, 158, 11, 0.4);
+  color: #fbbf24;
+  font-size: 0.82rem;
+  font-weight: 700;
+  font-family: var(--font-mono);
+}
+
+.kinship-split-container {
+  display: flex;
+  flex-direction: row;
+  align-items: stretch;
+  gap: 16px;
+  background: rgba(12, 11, 24, 0.6);
+  border: 1px solid rgba(255, 255, 255, 0.05);
+  border-radius: var(--radius-md);
+  padding: 16px 20px;
+}
+
+@media (max-width: 900px) {
+  .kinship-split-container {
+    flex-direction: column;
+    gap: 14px;
+    padding: 14px;
+  }
+}
+
+.kinship-split-slot {
+  flex: 1 1 0;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.slot-badge-header {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 2px;
+}
+
+.slot-num-badge {
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.1);
+  color: #ffffff;
+  font-size: 0.76rem;
+  font-weight: 800;
+  font-family: var(--font-mono);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.slot-left .slot-num-badge { background: var(--pink); box-shadow: 0 0 10px rgba(var(--pink-rgb), 0.5); }
+.slot-right .slot-num-badge { background: var(--cyan); box-shadow: 0 0 10px rgba(var(--cyan-rgb), 0.5); }
+
+.slot-title {
+  font-size: 0.82rem;
+  font-weight: 800;
+  font-family: var(--font-mono);
+  color: #ffffff;
+}
+
+.slot-char-col {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  background: transparent;
+  border: none;
+  cursor: pointer;
+  text-align: left;
+  padding: 0;
+  color: inherit;
+  width: 100%;
+}
+
+.slot-char-col .kinship-avatar-wrap {
+  width: 90px;
+  height: 125px;
+  border-radius: var(--radius-md);
+  overflow: hidden;
+  flex-shrink: 0;
+  background: #111;
+  transition: transform var(--transition-fast);
+}
+
+.slot-left .slot-char-col .kinship-avatar-wrap {
+  border: 2px solid rgba(var(--pink-rgb), 0.6);
+  box-shadow: 0 6px 20px rgba(var(--pink-rgb), 0.25);
+}
+
+.slot-right .slot-char-col .kinship-avatar-wrap {
+  border: 2px solid rgba(var(--cyan-rgb), 0.6);
+  box-shadow: 0 6px 20px rgba(var(--cyan-rgb), 0.25);
+}
+
+.slot-char-col:hover .kinship-avatar-wrap {
+  transform: scale(1.04);
+}
+
+.kinship-avatar {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: center top;
+  display: block;
+}
+
+.kinship-char-meta {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  min-width: 0;
+  flex: 1;
+  gap: 3px;
+}
+
+.kinship-char-name {
+  font-size: 1.12rem;
+  font-weight: 800;
+  color: #ffffff;
+  line-height: 1.25;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.kinship-char-orig {
+  font-size: 0.82rem;
+  color: var(--text-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.pill-role-slot {
+  display: inline-block;
+  align-self: flex-start;
+  margin-top: 6px;
+  padding: 3px 10px;
+  border-radius: var(--radius-full);
+  font-size: 0.76rem;
+  font-weight: 700;
+  background: rgba(255, 255, 255, 0.08);
+  border: 1px solid var(--border);
+  color: #fbbf24;
+}
+
+.slot-quick-tree-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 14px;
+  border-radius: var(--radius-sm);
+  background: rgba(255, 255, 255, 0.05);
+  border: 1px solid var(--border);
+  color: var(--text-muted);
+  font-size: 0.78rem;
+  font-weight: 700;
+  cursor: pointer;
+  align-self: flex-start;
+  transition: all var(--transition-fast);
+  margin-top: 4px;
+}
+
+.slot-quick-tree-btn:hover {
+  background: rgba(var(--accent-rgb), 0.2);
+  border-color: var(--accent);
+  color: #ffffff;
+}
+
+.kinship-split-divider {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 0 6px;
+  flex-shrink: 0;
+}
+
+@media (max-width: 900px) {
+  .kinship-split-divider {
+    flex-direction: row;
+    padding: 8px 0;
+  }
+}
+
+.split-divider-line {
+  flex: 1;
+  width: 1px;
+  background: var(--border);
+}
+
+@media (max-width: 900px) {
+  .split-divider-line {
+    width: auto;
+    height: 1px;
+  }
+}
+
+.split-divider-badge {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 8px 10px;
+  border-radius: var(--radius-sm);
+  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid var(--border);
+  margin: 8px 0;
+}
+
+.split-divider-icon { font-size: 1.15rem; color: var(--gold-light); }
+.split-divider-text { font-size: 0.68rem; font-weight: 800; font-family: var(--font-mono); color: var(--text-muted); }
+
+.pair-note {
+  font-size: 0.86rem;
+  color: var(--text-muted);
+  line-height: 1.4;
+  padding: 4px 6px;
+}
+
+/* Character Card */
+.char-catalog-card {
+  background: var(--bg-card);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  cursor: pointer;
+  transition: all var(--transition-fast);
+}
+
+.char-catalog-card:hover {
+  transform: translateY(-5px);
+  background: var(--bg-card-hover);
+  border-color: var(--accent);
+  box-shadow: 0 12px 30px rgba(0, 0, 0, 0.5), 0 0 20px rgba(var(--accent-rgb), 0.25);
+}
+
+.char-img-wrap {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 3 / 4;
+  background: #0d0d14;
+  overflow: hidden;
+}
+
+.char-img-wrap img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: center top;
+  display: block;
+  transition: transform var(--transition-normal);
+}
+
+.char-catalog-card:hover .char-img-wrap img { transform: scale(1.06); }
+
+.char-role-badge {
+  position: absolute;
+  bottom: 8px;
+  left: 8px;
+  padding: 3px 10px;
+  border-radius: var(--radius-full);
+  font-size: 0.72rem;
+  font-weight: 800;
+  color: #ffffff;
+  backdrop-filter: blur(8px);
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.6);
+  z-index: 2;
+}
+
+.char-info {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  padding: 14px;
+  gap: 6px;
+}
+
+.char-name-ru {
+  font-size: 0.96rem;
+  font-weight: 800;
+  color: var(--text-heading);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.char-name-en {
+  font-size: 0.78rem;
+  color: var(--text-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.char-pills-wrap {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-top: 4px;
+}
+
+.pill-mini {
+  display: inline-block;
+  font-size: 0.68rem;
+  font-weight: 700;
+  padding: 2px 6px;
+  border-radius: var(--radius-xs);
+  background: rgba(255, 255, 255, 0.08);
+  color: var(--text-muted);
+  max-width: 130px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.pill-gold {
+  background: rgba(245, 158, 11, 0.18);
+  color: #fbbf24;
+}
+
+.char-action-btn {
+  margin-top: auto;
+  padding: 6px 10px;
+  border-radius: var(--radius-sm);
+  background: rgba(255, 255, 255, 0.05);
+  border: 1px solid var(--border);
+  color: var(--text-muted);
+  font-size: 0.76rem;
+  font-weight: 700;
+  text-align: center;
+  cursor: pointer;
+  transition: all var(--transition-fast);
+}
+
+.char-action-btn:hover {
+  background: rgba(var(--accent-rgb), 0.2);
+  border-color: var(--accent);
+  color: #ffffff;
+}
+
+/* Anime Card */
+.anime-catalog-card {
+  background: var(--bg-card);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  cursor: pointer;
+  transition: all var(--transition-fast);
+}
+
+.anime-catalog-card:hover {
+  transform: translateY(-5px);
+  background: var(--bg-card-hover);
+  border-color: var(--pink);
+  box-shadow: 0 12px 30px rgba(0, 0, 0, 0.5), 0 0 20px rgba(var(--pink-rgb), 0.25);
+}
+
+.anime-img-wrap {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 3 / 4;
+  background: #0d0d14;
+  overflow: hidden;
+}
+
+.anime-img-wrap img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+  transition: transform var(--transition-normal);
+}
+
+.anime-catalog-card:hover .anime-img-wrap img { transform: scale(1.06); }
+
+.anime-score-badge {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  padding: 3px 8px;
+  border-radius: var(--radius-full);
+  background: rgba(18, 17, 32, 0.88);
+  border: 1px solid rgba(245, 158, 11, 0.45);
+  font-size: 0.72rem;
+  font-weight: 800;
+  color: #fbbf24;
+  font-family: var(--font-mono);
+}
+
+.anime-kind-badge {
+  position: absolute;
+  top: 8px;
+  left: 8px;
+  padding: 3px 8px;
+  border-radius: var(--radius-full);
+  background: rgba(18, 17, 32, 0.88);
+  border: 1px solid var(--border-light);
+  font-size: 0.68rem;
+  font-weight: 800;
+  color: var(--cyan-light);
+  font-family: var(--font-mono);
+}
+
+.anime-info {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  padding: 14px;
+  gap: 6px;
+}
+
+.anime-name-ru {
+  font-size: 0.96rem;
+  font-weight: 800;
+  color: var(--text-heading);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.anime-name-en {
+  font-size: 0.78rem;
+  color: var(--text-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
