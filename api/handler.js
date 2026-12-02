@@ -41,6 +41,21 @@ module.exports = async (req, res) => {
   }
 
   try {
+    const canEdgeCache = req.method === 'GET' &&
+      apiName !== 'kinship-status' &&
+      req.query.scanMore !== '1' &&
+      req.query.scanMore !== 'true';
+
+    if (canEdgeCache) {
+      const origSetHeader = res.setHeader.bind(res);
+      res.setHeader = (name, value) => {
+        if (String(name).toLowerCase() === 'cache-control') {
+          return origSetHeader(name, 'public, s-maxage=120, stale-while-revalidate=600');
+        }
+        return origSetHeader(name, value);
+      };
+    }
+
     const handler = require(filePath);
     await handler(req, res);
   } catch (err) {
