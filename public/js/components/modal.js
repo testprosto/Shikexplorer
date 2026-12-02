@@ -90,13 +90,17 @@ export async function openCharacterModal(charId) {
     const originalName = char.name && char.name !== russianName ? char.name : (char.japanese || '');
     const relatives = Array.isArray(char.relatives) ? char.relatives : [];
     const animes = Array.isArray(char.animes) ? char.animes.slice(0, 6) : [];
+    const primaryAnime = animes[0] || null;
 
     container.innerHTML = `
       <div style="display: flex; gap: 24px; flex-wrap: wrap;">
         <div style="flex: 0 0 200px; max-width: 100%;">
           <img src="${imgUrl}" ${imgFallbackAttr()} alt="${russianName}" style="width: 100%; border-radius: var(--radius-md); border: 1px solid var(--border-light); box-shadow: var(--shadow-md);" />
-          <button type="button" class="btn-submit" id="modalFavBtn" style="width: 100%; margin-top: 14px; justify-content: center; font-size: 0.85rem;">
+          <button type="button" class="btn-submit" id="modalFavBtn" style="width: 100%; margin-top: 12px; justify-content: center; font-size: 0.85rem;">
             ${isFav ? '⭐ В избранном' : '☆ В избранное'}
+          </button>
+          <button type="button" class="btn-submit" id="modalGoTreeBtn" style="width: 100%; margin-top: 8px; justify-content: center; font-size: 0.85rem; background: linear-gradient(135deg, rgba(56,189,248,0.22), rgba(139,92,246,0.25)); border: 1px solid rgba(56,189,248,0.5);">
+            🌳 На дерево связей
           </button>
           <a href="https://shikimori.io/characters/${char.id}" target="_blank" rel="noopener noreferrer" class="portal-card-link" style="display: block; text-align: center; margin-top: 12px; font-size: 0.8rem;">
             Открыть на Shikimori ↗
@@ -147,6 +151,16 @@ export async function openCharacterModal(charId) {
       const added = state.toggleFavorite(char);
       e.currentTarget.textContent = added ? '⭐ В избранном' : '☆ В избранное';
       showToast(added ? 'Добавлено в избранное' : 'Удалено из избранного', 'success');
+    });
+
+    document.getElementById('modalGoTreeBtn')?.addEventListener('click', () => {
+      closeAllModals();
+      if (primaryAnime?.id) {
+        const title = primaryAnime.russian || primaryAnime.name || '';
+        router.navigate(`tab=tree&id=${primaryAnime.id}&charId=${char.id}&title=${encodeURIComponent(title)}`);
+      } else {
+        router.navigate(`tab=finder`);
+      }
     });
 
     container.querySelectorAll('.modal-rel-chip, .bio-char-link').forEach(btn => {

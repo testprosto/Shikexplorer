@@ -249,26 +249,21 @@
         <button type="button" class="filter-pill" data-tag="clans">🏛️ Кланы и семьи</button>
       </div>
 
-      <!-- Live Kinship Progress Bar -->
+      <!-- Live Kinship Progress Bar (Compact) -->
       <div id="kinshipLoading" class="kinship-loading-container hidden">
         <div class="kinship-progress-card">
           <div class="kinship-progress-header">
-            <div class="kinship-progress-badge">
-              <span class="status-dot pulsing"></span> LIVE АНАЛИЗАТОР SHIKIMORI
+            <div class="kinship-progress-badge" style="display:flex; align-items:center; gap:8px; min-width:0;">
+              <span class="status-dot pulsing"></span>
+              <span id="kinshipProgressCurrentAnime" style="white-space:nowrap; overflow:hidden; text-overflow:ellipsis; color:var(--text-main); font-family:var(--font-sans); font-weight:600;">Подключение к Shikimori...</span>
             </div>
-            <span id="kinshipProgressPercent" class="kinship-percent-badge">0%</span>
+            <div style="display:flex; align-items:center; gap:10px; flex-shrink:0;">
+              <span id="kinshipProgressPairsCount" class="kinship-pairs-badge">Связей: 0</span>
+              <span id="kinshipProgressPercent" class="kinship-percent-badge">0%</span>
+            </div>
           </div>
-          <h3 class="kinship-progress-title" id="kinshipProgressTitle">Загрузка семейных связей...</h3>
-          <p class="kinship-progress-desc" id="kinshipProgressDesc">Анализируем персонажей напрямую через базу Shikimori</p>
           <div class="kinship-progress-track">
             <div id="kinshipProgressBar" class="kinship-progress-fill" style="width: 5%;"></div>
-          </div>
-          <div class="kinship-progress-footer">
-            <div style="display: flex; align-items: center; gap: 8px;">
-              <span class="spinner-small"></span>
-              <span id="kinshipProgressCurrentAnime">Подключение к Shikimori...</span>
-            </div>
-            <span id="kinshipProgressPairsCount" class="kinship-pairs-badge">Связей найдено: 0</span>
           </div>
         </div>
       </div>

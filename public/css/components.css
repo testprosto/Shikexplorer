@@ -566,27 +566,27 @@ body.show-spoilers .spoiler-inline {
   border-color: #f87171;
 }
 
-/* Live Progress */
-.kinship-loading-container { margin: 16px 0; }
+/* Live Progress (Compact Slim Bar) */
+.kinship-loading-container { margin: 10px 0 14px; }
 .kinship-progress-card {
-  background: linear-gradient(135deg, rgba(18, 17, 34, 0.95), rgba(28, 22, 48, 0.95));
-  border: 1px solid var(--border-glow);
-  border-radius: var(--radius-lg);
-  padding: 24px 28px;
+  background: rgba(18, 17, 34, 0.82);
+  backdrop-filter: blur(10px);
+  border: 1px solid rgba(var(--accent-rgb), 0.35);
+  border-radius: var(--radius-md);
+  padding: 10px 14px;
   display: flex;
   flex-direction: column;
-  gap: 14px;
+  gap: 8px;
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.25);
 }
 
-.kinship-progress-header { display: flex; align-items: center; justify-content: space-between; }
-.kinship-progress-badge { font-family: var(--font-mono); font-size: 0.78rem; font-weight: 800; color: var(--cyan-light); }
-.kinship-percent-badge { font-family: var(--font-mono); font-size: 1.15rem; font-weight: 800; color: #ffffff; }
-.kinship-progress-title { font-size: 1.25rem; font-weight: 800; color: var(--text-heading); }
-.kinship-progress-desc { font-size: 0.9rem; color: var(--text-muted); }
+.kinship-progress-header { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.kinship-progress-badge { font-family: var(--font-mono); font-size: 0.8rem; font-weight: 700; color: var(--cyan-light); }
+.kinship-percent-badge { font-family: var(--font-mono); font-size: 0.88rem; font-weight: 800; color: #ffffff; }
 
 .kinship-progress-track {
   width: 100%;
-  height: 8px;
+  height: 5px;
   background: rgba(255, 255, 255, 0.08);
   border-radius: var(--radius-full);
   overflow: hidden;
@@ -599,20 +599,13 @@ body.show-spoilers .spoiler-inline {
   transition: width 0.3s ease;
 }
 
-.kinship-progress-footer {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  font-size: 0.85rem;
-  color: var(--text-muted);
-}
-
 .kinship-pairs-badge {
-  padding: 3px 12px;
+  padding: 2px 10px;
   border-radius: var(--radius-full);
-  background: rgba(var(--accent-rgb), 0.15);
-  border: 1px solid var(--accent);
+  background: rgba(var(--accent-rgb), 0.14);
+  border: 1px solid rgba(var(--accent-rgb), 0.5);
   color: var(--accent-light);
+  font-size: 0.76rem;
   font-weight: 700;
   font-family: var(--font-mono);
 }

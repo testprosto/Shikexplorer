@@ -54,6 +54,11 @@ export async function renderTreeView(params = {}) {
     }
 
     renderTreeCanvas(canvas, anime, characters);
+
+    if (params.charId) {
+      const targetCard = canvas.querySelector(`.tree-node-card[data-char-id="${params.charId}"]`);
+      if (targetCard) targetCard.click();
+    }
   } catch (err) {
     if (canvas) {
       canvas.innerHTML = `

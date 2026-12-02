@@ -224,15 +224,17 @@ async function prefetchNextPage(currentData) {
   if (!statusEl && paginationWrap) {
     statusEl = document.createElement('div');
     statusEl.id = 'kinshipPrefetchStatus';
-    statusEl.style.cssText = 'width:100%; max-width:460px; margin:10px auto 0; text-align:center; font-size:0.82rem; color:var(--text-muted);';
+    statusEl.style.cssText = 'width:100%; max-width:340px; margin:6px auto 0; text-align:center; font-size:0.78rem; color:var(--text-muted);';
     paginationWrap.appendChild(statusEl);
   }
 
   if (statusEl) {
     statusEl.innerHTML = `
-      <div style="margin-bottom:4px;">⏳ Фоновая подготовка стр. ${nextPage}...</div>
-      <div style="height:4px; background:rgba(255,255,255,0.08); border-radius:999px; overflow:hidden;">
-        <div style="height:100%; width:65%; background:linear-gradient(90deg, var(--accent), #38bdf8); border-radius:999px; transition:width 0.3s;"></div>
+      <div style="display:flex; align-items:center; justify-content:center; gap:8px;">
+        <span>⏳ Подготовка стр. ${nextPage}...</span>
+        <div style="width:90px; height:3px; background:rgba(255,255,255,0.08); border-radius:999px; overflow:hidden;">
+          <div style="height:100%; width:65%; background:linear-gradient(90deg, var(--accent), #38bdf8); border-radius:999px;"></div>
+        </div>
       </div>
     `;
   }
@@ -248,12 +250,7 @@ async function prefetchNextPage(currentData) {
     });
     prefetchedPages.set(nextKey, nextData);
     if (statusEl && document.body.contains(statusEl)) {
-      statusEl.innerHTML = `
-        <div style="color:#4ade80;">✅ Стр. ${nextPage} готова в фоне (переключение мгновенное)</div>
-        <div style="height:4px; background:rgba(255,255,255,0.08); border-radius:999px; overflow:hidden; margin-top:4px;">
-          <div style="height:100%; width:100%; background:#4ade80; border-radius:999px;"></div>
-        </div>
-      `;
+      statusEl.innerHTML = `<span style="color:#4ade80;">✓ Стр. ${nextPage} готова</span>`;
     }
   } catch (_) {
     if (statusEl) statusEl.innerHTML = '';
