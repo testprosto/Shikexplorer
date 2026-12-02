@@ -3,12 +3,17 @@
    ======================================================== */
 
 :root {
-  --bg-body: #07070d;
-  --bg-surface: #0e0e18;
-  --bg-card: rgba(18, 17, 30, 0.85);
-  --bg-card-hover: rgba(26, 25, 44, 0.95);
-  --bg-glass: rgba(18, 17, 32, 0.65);
-  --bg-input: rgba(12, 12, 22, 0.9);
+  --bg-body: #060612;
+  --bg-surface: #0e0e1c;
+  --bg-card: linear-gradient(145deg, rgba(22, 18, 44, 0.88), rgba(14, 18, 34, 0.9));
+  --bg-card-hover: linear-gradient(145deg, rgba(34, 24, 66, 0.95), rgba(18, 28, 50, 0.95));
+  --bg-glass: rgba(18, 17, 36, 0.68);
+  --bg-input: rgba(14, 14, 28, 0.9);
+
+  /* Signature Gradients */
+  --grad-accent: linear-gradient(135deg, #8b5cf6 0%, #ec4899 52%, #06b6d4 100%);
+  --grad-btn: linear-gradient(135deg, #7c3aed 0%, #c026d3 55%, #0891b2 100%);
+  --grad-soft: linear-gradient(135deg, rgba(139, 92, 246, 0.16), rgba(236, 72, 153, 0.12), rgba(6, 182, 212, 0.16));
 
   /* Primary Neon Accents */
   --accent: #8b5cf6;

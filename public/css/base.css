@@ -19,6 +19,17 @@ body {
   position: relative;
   overflow-x: hidden;
   background-color: var(--bg-body);
+  background-image:
+    radial-gradient(circle at 12% 14%, rgba(139, 92, 246, 0.18) 0%, transparent 42%),
+    radial-gradient(circle at 86% 24%, rgba(236, 72, 153, 0.14) 0%, transparent 44%),
+    radial-gradient(circle at 52% 88%, rgba(6, 182, 212, 0.14) 0%, transparent 46%),
+    linear-gradient(145deg, #060613 0%, #110a24 46%, #071525 100%);
+  background-attachment: fixed;
+}
+
+@keyframes ambientFloat {
+  0%, 100% { transform: translate(0, 0) scale(1); }
+  50% { transform: translate(18px, -14px) scale(1.06); }
 }
 
 .ambient {
@@ -26,8 +37,9 @@ body {
   pointer-events: none;
   z-index: 0;
   border-radius: 50%;
-  filter: blur(140px);
-  opacity: 0.18;
+  filter: blur(130px);
+  opacity: 0.24;
+  animation: ambientFloat 16s ease-in-out infinite;
 }
 
 .ambient-one {
@@ -68,10 +80,11 @@ body {
   position: sticky;
   top: 0;
   z-index: 100;
-  background: rgba(7, 7, 13, 0.85);
-  backdrop-filter: blur(16px);
-  -webkit-backdrop-filter: blur(16px);
-  border-bottom: 1px solid var(--border);
+  background: linear-gradient(90deg, rgba(11, 10, 26, 0.88), rgba(20, 13, 38, 0.88), rgba(10, 20, 36, 0.88));
+  backdrop-filter: blur(18px);
+  -webkit-backdrop-filter: blur(18px);
+  border-bottom: 1px solid rgba(139, 92, 246, 0.28);
+  box-shadow: 0 6px 26px rgba(0, 0, 0, 0.45);
 }
 
 .topbar-inner {
