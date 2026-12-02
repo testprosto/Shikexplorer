@@ -299,6 +299,7 @@ export function renderPairsGrid(container, pairs) {
     const c2 = pair.char2 || {};
     const animeRu = pair.animeRu || pair.anime || 'Аниме';
     const animeId = pair.animeId || '';
+    const animeImg = pair.animeImage ? normalizeImageUrl(pair.animeImage) : '';
 
     const imgA = normalizeImageUrl(c1.image);
     const imgB = normalizeImageUrl(c2.image);
@@ -341,6 +342,10 @@ export function renderPairsGrid(container, pairs) {
 
           <!-- Divider -->
           <div class="kinship-split-divider">
+            ${animeImg
+              ? `<img class="divider-anime-poster" src="${animeImg}" ${imgFallbackAttr()} alt="${animeRu}" title="Тайтл: ${animeRu}" loading="lazy" />`
+              : `<div class="divider-anime-placeholder" title="Тайтл: ${animeRu}">🎬</div>`
+            }
             <div class="split-divider-line"></div>
             <div class="split-divider-badge" title="${relLabel}">
               <span class="split-divider-icon">${bridgeIcon}</span>

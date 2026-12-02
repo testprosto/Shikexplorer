@@ -530,3 +530,34 @@
   overflow: hidden;
   text-overflow: ellipsis;
 }
+
+/* Mini anime poster inside center split divider (slightly above badge) */
+.divider-anime-poster {
+  width: 38px;
+  height: 52px;
+  border-radius: 8px;
+  object-fit: cover;
+  border: 1.5px solid rgba(139, 92, 246, 0.55);
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.55), 0 0 12px rgba(6, 182, 212, 0.25);
+  margin-bottom: 4px;
+  flex-shrink: 0;
+  transition: transform 0.2s ease;
+}
+
+.kinship-pair-card:hover .divider-anime-poster {
+  transform: scale(1.08);
+}
+
+.divider-anime-placeholder {
+  width: 38px;
+  height: 38px;
+  border-radius: 10px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 1rem;
+  background: linear-gradient(135deg, rgba(139, 92, 246, 0.28), rgba(6, 182, 212, 0.28));
+  border: 1px solid rgba(139, 92, 246, 0.45);
+  margin-bottom: 4px;
+  flex-shrink: 0;
+}

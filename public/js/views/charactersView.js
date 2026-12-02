@@ -138,42 +138,107 @@ function getBadgeStyle(role = '') {
   return 'background: rgba(15, 23, 42, 0.85); border: 1px solid rgba(255,255,255,0.18);';
 }
 
+function renderCharacterSlot(char, slotNum) {
+  if (!char) {
+    return `
+      <div class="kinship-split-slot slot-right" style="opacity:0.45; justify-content:center; align-items:center;">
+        <span style="font-size:0.82rem; color:var(--text-muted);">Нет пары на странице</span>
+      </div>
+    `;
+  }
+
+  const img = normalizeImageUrl(char.poster || char.image);
+  const russian = char.russian || char.name || 'Персонаж';
+  const orig = char.name && char.name !== russian ? char.name : '';
+  const role = char.role && char.role !== 'Персонаж Shikimori' ? char.role : 'Персонаж';
+  const animeText = char.anime ? `🎬 ${char.anime}` : '';
+  const slotSide = slotNum === 1 ? 'slot-left' : 'slot-right';
+
+  return `
+    <div class="kinship-split-slot ${slotSide}">
+      <div class="slot-badge-header">
+        <span class="slot-num-badge">${slotNum}</span>
+        <span class="slot-title">${animeText || 'ПЕРСОНАЖ'}</span>
+      </div>
+      <button type="button" class="slot-char-col" data-char-id="${char.id}">
+        <div class="kinship-avatar-wrap">
+          <img class="kinship-avatar" src="${img}" ${imgFallbackAttr()} alt="${russian}" loading="lazy" />
+        </div>
+        <div class="kinship-char-meta">
+          <span class="kinship-char-name" title="${russian}">${russian}</span>
+          ${orig ? `<span class="kinship-char-orig" title="${orig}">${orig}</span>` : ''}
+          <span class="pill-role-slot" style="${getBadgeStyle(role)}">${role}</span>
+        </div>
+      </button>
+    </div>
+  `;
+}
+
 function renderCharactersGrid(container, characters) {
+  container.className = 'kinship-catalog-grid';
   let html = '';
 
-  characters.forEach(char => {
-    const img = normalizeImageUrl(char.poster || char.image);
-    const russian = char.russian || char.name || 'Персонаж';
-    const name = char.name && char.name !== russian ? char.name : '';
-    const role = char.role || '';
-    const animeTitle = char.anime || '';
-    const rels = Array.isArray(char.relations) ? char.relations.slice(0, 2) : [];
+  for (let i = 0; i < characters.length; i += 2) {
+    const c1 = characters[i];
+    const c2 = characters[i + 1] || null;
+
+    const animeTitle = c1?.anime || c2?.anime || 'База Shikimori';
+    const animeId = c1?.animeId || c2?.animeId || '';
+    const rawAnimeImg = c1?.animeImage || c2?.animeImage || '';
+    const animeImg = rawAnimeImg ? normalizeImageUrl(rawAnimeImg) : '';
 
     html += `
-      <article class="char-catalog-card" data-char-id="${char.id}" title="${russian}">
-        <div class="char-img-wrap">
-          <img src="${img}" ${imgFallbackAttr()} alt="${russian}" loading="lazy" />
-          ${role && role !== 'Персонаж Shikimori' ? `<span class="char-role-badge" style="${getBadgeStyle(role)}">${role}</span>` : ''}
+      <article class="kinship-pair-card">
+        <div class="pair-card-header">
+          <button type="button" class="pair-anime-badge" data-anime-id="${animeId}" data-anime-name="${encodeURIComponent(animeTitle)}" title="${animeTitle}">
+            <span>🎬</span>
+            <span>${animeTitle}</span>
+          </button>
+          <span class="pair-relation-pill">👥 Персонажи</span>
         </div>
-        <div class="char-info">
-          <h4 class="char-name-ru" title="${russian}">${russian}</h4>
-          ${name ? `<p class="char-name-en" title="${name}">${name}</p>` : ''}
-          <div class="char-pills-wrap">
-            ${animeTitle ? `<span class="pill-mini" title="${animeTitle}">🎬 ${animeTitle}</span>` : ''}
-            ${rels.map(r => `<span class="pill-mini pill-gold" title="${r.label || ''}: ${r.russian || ''}">🔗 ${r.russian || ''}</span>`).join('')}
+
+        <div class="kinship-split-container">
+          ${renderCharacterSlot(c1, 1)}
+
+          <div class="kinship-split-divider">
+            ${animeImg
+              ? `<img class="divider-anime-poster" src="${animeImg}" ${imgFallbackAttr()} alt="${animeTitle}" title="Откуда: ${animeTitle}" loading="lazy" />`
+              : `<div class="divider-anime-placeholder" title="Откуда: ${animeTitle}">🎬</div>`
+            }
+            <div class="split-divider-line"></div>
+            <div class="split-divider-badge" title="${animeTitle}">
+              <span class="split-divider-icon">👤 ⇆ 👤</span>
+              <span class="split-divider-text">ГЕРОИ</span>
+            </div>
+            <div class="split-divider-line"></div>
           </div>
-          <button type="button" class="char-action-btn">Подробнее и родня →</button>
+
+          ${renderCharacterSlot(c2, 2)}
         </div>
       </article>
     `;
-  });
+  }
 
   container.innerHTML = html;
 
-  container.querySelectorAll('.char-catalog-card').forEach(card => {
-    card.addEventListener('click', () => {
-      const id = card.getAttribute('data-char-id');
+  container.querySelectorAll('.slot-char-col').forEach(slot => {
+    slot.addEventListener('click', (e) => {
+      e.stopPropagation();
+      const id = slot.getAttribute('data-char-id');
       if (id) openCharacterModal(id);
+    });
+  });
+
+  container.querySelectorAll('.pair-anime-badge').forEach(badge => {
+    badge.addEventListener('click', (e) => {
+      e.stopPropagation();
+      const animeId = badge.getAttribute('data-anime-id');
+      const animeName = decodeURIComponent(badge.getAttribute('data-anime-name') || '');
+      if (animeId) {
+        router.navigate(`tab=tree&id=${animeId}&title=${encodeURIComponent(animeName)}`);
+      } else if (animeName && animeName !== 'База Shikimori') {
+        router.navigate(`tab=titles&search=${encodeURIComponent(animeName)}`);
+      }
     });
   });
 }
