@@ -40,13 +40,14 @@ class ApiClient {
   }
 
   // Characters Catalog
-  async getCharactersCatalog({ tag = 'all', page = 1, limit = 24, search = '' } = {}) {
+  async getCharactersCatalog({ tag = 'all', page = 1, limit = 24, search = '', scanMore = false } = {}) {
     const params = new URLSearchParams({
       tag,
       page: String(page),
       limit: String(limit),
       search
     });
+    if (scanMore) params.set('scanMore', '1');
     return this.fetchJson(`/api/characters-catalog?${params.toString()}`);
   }
 

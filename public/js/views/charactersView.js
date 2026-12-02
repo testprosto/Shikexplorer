@@ -4,6 +4,7 @@ import { state } from '../state.js';
 import { router } from '../router.js';
 import { renderPagination } from '../components/pagination.js';
 import { openCharacterModal } from '../components/modal.js';
+import { showToast } from '../components/toast.js';
 
 let initialized = false;
 
@@ -14,6 +15,7 @@ export function initCharactersView() {
   const tagSelect = document.getElementById('charCatalogTag');
   const limitSelect = document.getElementById('charCatalogLimit');
   const searchInput = document.getElementById('charCatalogSearch');
+  const btnScanChars = document.getElementById('btnScanCharacters');
 
   tagSelect?.addEventListener('change', (e) => {
     state.characters.tag = e.target.value;
@@ -37,6 +39,20 @@ export function initCharactersView() {
       loadCharacters();
     }, 300);
   });
+
+  btnScanChars?.addEventListener('click', async () => {
+    if (btnScanChars.disabled) return;
+    btnScanChars.disabled = true;
+    const oldText = btnScanChars.textContent;
+    btnScanChars.textContent = '⏳ Сканируем тайтлы...';
+    try {
+      await loadCharacters({ scanMore: true });
+      showToast('База персонажей и семейных ролей обновлена!', 'success');
+    } finally {
+      btnScanChars.disabled = false;
+      btnScanChars.textContent = oldText;
+    }
+  });
 }
 
 export async function renderCharactersView(params = {}) {
@@ -55,7 +71,7 @@ export async function renderCharactersView(params = {}) {
   await loadCharacters();
 }
 
-async function loadCharacters() {
+async function loadCharacters(opts = {}) {
   const grid = document.getElementById('charCatalogGrid');
   const paginationWrap = document.getElementById('charCatalogPagination');
   if (!grid) return;
@@ -72,7 +88,8 @@ async function loadCharacters() {
       tag: state.characters.tag,
       search: state.characters.search,
       page: state.characters.page,
-      limit: state.characters.limit
+      limit: state.characters.limit,
+      scanMore: !!opts.scanMore
     });
 
     if (!data.characters || data.characters.length === 0) {

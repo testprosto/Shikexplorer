@@ -75,4 +75,22 @@ function setupNavigationTabs() {
       }
     });
   });
+
+  if (!document.getElementById('scrollTopBtn')) {
+    const scrollBtn = document.createElement('button');
+    scrollBtn.id = 'scrollTopBtn';
+    scrollBtn.type = 'button';
+    scrollBtn.className = 'scroll-top-btn';
+    scrollBtn.title = 'Наверх';
+    scrollBtn.textContent = '⬆';
+    document.body.appendChild(scrollBtn);
+
+    window.addEventListener('scroll', () => {
+      scrollBtn.classList.toggle('visible', window.scrollY > 360);
+    }, { passive: true });
+
+    scrollBtn.addEventListener('click', () => {
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    });
+  }
 }
