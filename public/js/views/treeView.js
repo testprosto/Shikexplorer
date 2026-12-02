@@ -172,27 +172,27 @@ function renderTreeCanvas(container, anime, characters) {
       kinshipPanel.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
 
       try {
-        const res = await api.getAnimeRoles(anime.id, { withKinship: true, charId });
-        const pairs = res.pairs || [];
+        const [rolesRes, charRes] = await Promise.all([
+          api.getAnimeRoles(anime.id, { withKinship: true, charId }),
+          api.getCharacter(charId).catch(() => null)
+        ]);
+        const pairs = rolesRes.pairs || [];
+        const charObj = charRes?.character || characters.find(c => Number(c.id) === charId) || { id: charId, russian: charName };
 
-        const relativeIds = new Set();
-        pairs.forEach(p => {
-          const id1 = Number(p.char1?.id);
-          const id2 = Number(p.char2?.id);
-          if (id1 && id1 !== charId) relativeIds.add(id1);
-          if (id2 && id2 !== charId) relativeIds.add(id2);
-        });
+        const treeBuckets = buildCharacterTreeBuckets(charId, pairs, charObj, characters);
+        const relativeIds = new Set(treeBuckets.allIds);
 
         container.querySelectorAll('.tree-node-card').forEach(c => {
           const nid = Number(c.getAttribute('data-char-id'));
           if (relativeIds.has(nid)) c.classList.add('relative-node');
         });
 
+        const totalLinks = treeBuckets.top.length + treeBuckets.left.length + treeBuckets.right.length + treeBuckets.bottom.length;
         const headerHtml = `
           <div class="tree-kinship-panel-header">
             <div>
-              <h3 style="margin:0; font-size:1.05rem;">🧬 Семейные узы: ${charName} (${pairs.length})</h3>
-              <p style="margin:4px 0 0; color: var(--text-muted); font-size:0.85rem;">Родственники также подсвечены розовой рамкой в ветке ниже.</p>
+              <h3 style="margin:0; font-size:1.05rem;">🌳 Дерево связей: ${charName} (${totalLinks})</h3>
+              <p style="margin:4px 0 0; color: var(--text-muted); font-size:0.85rem;">Сверху: родители · Слева: братья · Справа: сёстры/супруги · Снизу: дети, родственники и друзья.</p>
             </div>
             <div style="display:flex; gap:8px;">
               <button type="button" class="btn-submit" id="openSelectedCharModalBtn">👤 Полная карточка</button>
@@ -200,24 +200,188 @@ function renderTreeCanvas(container, anime, characters) {
           </div>
         `;
 
-        if (pairs.length > 0) {
-          kinshipPanel.innerHTML = `${headerHtml}<div id="treeCharPairsGrid" class="kinship-catalog-grid"></div>`;
-          const pairsGrid = document.getElementById('treeCharPairsGrid');
-          renderPairsGrid(pairsGrid, pairs);
-        } else {
-          kinshipPanel.innerHTML = `
-            ${headerHtml}
-            <p style="color:var(--text-muted); font-size:0.9rem; margin:0;">
-              У этого персонажа не найдено прямых родственных связей в описаниях тайтла. Откройте «Полная карточка», чтобы посмотреть биографию.
-            </p>
-          `;
-        }
+        kinshipPanel.innerHTML = `${headerHtml}${renderCrossFamilyTree(charObj, treeBuckets)}`;
+
         document.getElementById('openSelectedCharModalBtn')?.addEventListener('click', () => openCharacterModal(charId));
+        kinshipPanel.querySelectorAll('.cft-mini-card').forEach(mini => {
+          mini.addEventListener('click', (ev) => {
+            ev.stopPropagation();
+            const targetId = Number(mini.getAttribute('data-char-id'));
+            if (!targetId) return;
+            const branchCard = container.querySelector(`.tree-node-card[data-char-id="${targetId}"]`);
+            if (branchCard) {
+              branchCard.click();
+            } else {
+              openCharacterModal(targetId);
+            }
+          });
+        });
       } catch (err) {
         kinshipPanel.innerHTML += `<p style="color:var(--pink-light); font-size:0.85rem;">Ошибка поиска связей: ${err.message}</p>`;
       }
     });
   });
+}
+
+function classifyRelationSide(roleText = '', relLabel = '', tags = []) {
+  const r = `${roleText} ${relLabel}`.toLowerCase();
+  if (/при[её]мн|мачех|отчим|опекун/.test(r)) {
+    if (/сын|дочь|реб[её]н|воспитан|усыновл/.test(roleText.toLowerCase())) return 'bottom';
+    return 'top';
+  }
+  if (/мать|мама|отец|папа|родит|бабушк|дедушк|прадед|прабаб/.test(r)) return 'top';
+  if (/брат/.test(r) && !/сестр/.test(r)) return 'left';
+  if (/сестр|жена|муж|супруг|невест|жених/.test(r)) return 'right';
+  if (tags.includes('brothers')) return 'left';
+  if (tags.includes('sisters') || tags.includes('spouses')) return 'right';
+  return 'bottom';
+}
+
+function buildCharacterTreeBuckets(charId, pairs, charObj, allCharacters) {
+  const top = [];
+  const left = [];
+  const right = [];
+  const bottom = [];
+  const seen = new Set([charId]);
+  const charById = new Map(allCharacters.map(c => [Number(c.id), c]));
+
+  const pushNode = (side, node) => {
+    const nid = Number(node.id);
+    if (!nid || seen.has(nid)) return;
+    seen.add(nid);
+    if (side === 'top') top.push(node);
+    else if (side === 'left') left.push(node);
+    else if (side === 'right') right.push(node);
+    else bottom.push(node);
+  };
+
+  pairs.forEach(p => {
+    const isFirst = Number(p.char1?.id) === charId;
+    const other = isFirst ? p.char2 : p.char1;
+    if (!other || !other.id) return;
+    const role = other.role || p.relationLabel || 'Родственник';
+    const side = classifyRelationSide(role, p.relationLabel || '', p.tags || []);
+    pushNode(side, {
+      id: Number(other.id),
+      russian: other.russian || other.name || 'Персонаж',
+      image: other.image || charById.get(Number(other.id))?.image,
+      roleLabel: role
+    });
+  });
+
+  // Also include global relatives if any
+  (charObj.relatives || []).forEach(rel => {
+    const role = rel.role || rel.relationLabel || 'Родственник';
+    const side = classifyRelationSide(role, rel.relationLabel || '', []);
+    pushNode(side, {
+      id: Number(rel.id),
+      russian: rel.russian || 'Персонаж',
+      image: rel.image || charById.get(Number(rel.id))?.image,
+      roleLabel: role
+    });
+  });
+
+  // Extract friends / comrades / mentors from character description [character=ID]
+  const desc = charObj.description || '';
+  if (desc) {
+    const regex = /\[character=(\d+)\]([^\[]*)\[\/character\]/g;
+    let m;
+    while ((m = regex.exec(desc)) !== null) {
+      const targetId = Number(m[1]);
+      if (!targetId || seen.has(targetId)) continue;
+      const ctx = desc.slice(Math.max(0, m.index - 80), Math.min(desc.length, m.index + m[0].length + 80)).toLowerCase();
+      let label = null;
+      if (/друг|подруг|товарищ|напарник|союзник|лучш/.test(ctx)) label = '🤝 Друг / Товарищ';
+      else if (/учител|наставник|сенсей|сэмпай/.test(ctx)) label = '🎓 Наставник';
+      else if (/ученик|подопечн/.test(ctx)) label = '📘 Ученик';
+      else if (/соперник|враг|противник/.test(ctx)) label = '⚔️ Соперник';
+      else if (charById.has(targetId)) label = '🔗 Связанный персонаж';
+
+      if (label) {
+        const known = charById.get(targetId);
+        pushNode('bottom', {
+          id: targetId,
+          russian: known?.russian || known?.name || m[2]?.trim() || `Персонаж #${targetId}`,
+          image: known?.image,
+          roleLabel: label
+        });
+      }
+    }
+  }
+
+  return {
+    top,
+    left,
+    right,
+    bottom,
+    allIds: Array.from(seen).filter(id => id !== charId)
+  };
+}
+
+function renderMiniTreeCards(list, emptyText) {
+  if (!list || list.length === 0) {
+    return `<div class="cft-empty-slot">${emptyText}</div>`;
+  }
+  return list.map(n => `
+    <div class="cft-mini-card" data-char-id="${n.id}" title="${n.russian} — ${n.roleLabel}">
+      <img src="${normalizeImageUrl(n.image)}" ${imgFallbackAttr()} alt="${n.russian}" loading="lazy" />
+      <span class="cft-mini-name">${n.russian}</span>
+      <span class="cft-mini-role">${n.roleLabel}</span>
+    </div>
+  `).join('');
+}
+
+function renderCrossFamilyTree(centerChar, buckets) {
+  const centerName = centerChar.russian || centerChar.name || 'Персонаж';
+  const centerImg = normalizeImageUrl(centerChar.image);
+
+  return `
+    <div class="char-family-tree">
+      <div class="cft-row-top">
+        <div class="cft-side-col" style="max-width: 680px;">
+          <span class="cft-branch-label">👑 Сверху: Мама · Папа · Приёмные родители · Предки</span>
+          <div class="cft-nodes-wrap">
+            ${renderMiniTreeCards(buckets.top, 'Родители в описании не указаны')}
+          </div>
+        </div>
+        <div class="cft-vline"></div>
+      </div>
+
+      <div class="cft-row-middle">
+        <div class="cft-side-col">
+          <span class="cft-branch-label">⚔️ Слева: Братья</span>
+          <div class="cft-nodes-wrap">
+            ${renderMiniTreeCards(buckets.left, 'Нет данных')}
+          </div>
+        </div>
+
+        <div class="cft-center-wrap">
+          <div class="cft-center-card">
+            <img src="${centerImg}" ${imgFallbackAttr()} alt="${centerName}" />
+            <div class="cft-mini-name" style="font-size:0.88rem;">${centerName}</div>
+            <span class="cft-mini-role" style="background:rgba(56,189,248,0.2); color:#38bdf8;">⭐ Выбран</span>
+          </div>
+        </div>
+
+        <div class="cft-side-col">
+          <span class="cft-branch-label">🌸 Справа: Сёстры · Супруги</span>
+          <div class="cft-nodes-wrap">
+            ${renderMiniTreeCards(buckets.right, 'Нет данных')}
+          </div>
+        </div>
+      </div>
+
+      <div class="cft-row-bottom">
+        <div class="cft-vline"></div>
+        <div class="cft-side-col" style="max-width: 780px;">
+          <span class="cft-branch-label">🌱 Снизу: Дети · Другие родственники · Друзья и связи</span>
+          <div class="cft-nodes-wrap">
+            ${renderMiniTreeCards(buckets.bottom, 'Дети, другие родственники и друзья не указаны')}
+          </div>
+        </div>
+      </div>
+    </div>
+  `;
 }
 
 function renderNodeCard(char, roleTitle) {

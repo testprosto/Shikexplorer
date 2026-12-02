@@ -267,3 +267,148 @@
   gap: 12px;
   margin-bottom: 14px;
 }
+
+/* Cross-shaped Kinship Tree around selected character */
+.char-family-tree {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 14px;
+  padding: 16px 10px 8px;
+}
+
+.cft-row-top,
+.cft-row-bottom {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+}
+
+.cft-row-middle {
+  display: grid;
+  grid-template-columns: minmax(180px, 1fr) auto minmax(180px, 1fr);
+  align-items: center;
+  gap: 14px;
+  width: 100%;
+}
+
+@media (max-width: 780px) {
+  .cft-row-middle {
+    grid-template-columns: 1fr;
+    justify-items: center;
+  }
+}
+
+.cft-side-col {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  padding: 10px;
+  border-radius: var(--radius-md);
+  background: rgba(255, 255, 255, 0.03);
+  border: 1px dashed rgba(var(--accent-rgb), 0.35);
+  min-height: 110px;
+  width: 100%;
+}
+
+.cft-branch-label {
+  font-size: 0.76rem;
+  font-weight: 800;
+  letter-spacing: 0.03em;
+  color: var(--accent-light);
+  text-transform: uppercase;
+  text-align: center;
+}
+
+.cft-nodes-wrap {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 10px;
+}
+
+.cft-center-wrap {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+}
+
+.cft-center-card {
+  width: 155px;
+  padding: 12px;
+  border-radius: var(--radius-md);
+  background: rgba(24, 38, 66, 0.98);
+  border: 2px solid #38bdf8;
+  box-shadow: 0 0 0 3px rgba(56, 189, 248, 0.25), 0 12px 26px rgba(0, 0, 0, 0.5);
+  text-align: center;
+}
+
+.cft-center-card img {
+  width: 70px;
+  height: 92px;
+  border-radius: var(--radius-sm);
+  object-fit: cover;
+  margin-bottom: 6px;
+}
+
+.cft-mini-card {
+  width: 118px;
+  padding: 8px;
+  border-radius: var(--radius-sm);
+  background: rgba(16, 16, 30, 0.92);
+  border: 1px solid var(--border);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: 4px;
+  cursor: pointer;
+  transition: transform 0.15s ease, border-color 0.15s ease;
+}
+
+.cft-mini-card:hover {
+  transform: translateY(-2px);
+  border-color: var(--accent);
+}
+
+.cft-mini-card img {
+  width: 48px;
+  height: 64px;
+  border-radius: 6px;
+  object-fit: cover;
+}
+
+.cft-mini-name {
+  font-size: 0.76rem;
+  font-weight: 700;
+  color: var(--text-heading);
+  width: 100%;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.cft-mini-role {
+  font-size: 0.68rem;
+  font-weight: 700;
+  color: #fbbf24;
+  background: rgba(245, 158, 11, 0.14);
+  padding: 2px 6px;
+  border-radius: var(--radius-full);
+}
+
+.cft-vline {
+  width: 2px;
+  height: 20px;
+  background: linear-gradient(to bottom, #38bdf8, rgba(var(--accent-rgb), 0.4));
+}
+
+.cft-empty-slot {
+  font-size: 0.76rem;
+  color: var(--text-muted);
+  padding: 8px;
+}
