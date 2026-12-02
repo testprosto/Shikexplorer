@@ -462,7 +462,8 @@ function updatePillCounts(counts) {
     sisters: '🌸 Сёстры',
     grandparent: '📜 Дедушка / Бабушка',
     adoptive: '🧬 Приёмная семья',
-    clans: '🏛️ Кланы и семьи'
+    clans: '🏛️ Кланы и семьи',
+    hentai: '🔞 Хентай / 18+'
   };
   tagSelect.querySelectorAll('option').forEach(opt => {
     const tag = opt.value;
