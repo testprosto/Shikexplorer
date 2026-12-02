@@ -147,6 +147,10 @@ async function loadKinshipData(opts = {}) {
       return;
     }
 
+    if (data.autoScanned) {
+      showToast(`Просканированы новые тайтлы! Всего связей: ${data.total}`, 'success');
+    }
+
     renderPairsGrid(grid, items);
 
     if (paginationWrap) {
@@ -155,7 +159,7 @@ async function loadKinshipData(opts = {}) {
         router.setParams({ page: newPage });
         loadKinshipData();
         window.scrollTo({ top: grid.offsetTop - 100, behavior: 'smooth' });
-      });
+      }, { hasMoreScan: Boolean(data.hasMoreScan) });
     }
   } catch (err) {
     grid.innerHTML = `

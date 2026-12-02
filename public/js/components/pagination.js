@@ -1,17 +1,20 @@
 // Pagination Component
 
-export function renderPagination(container, currentPage, totalPages, onPageChange) {
+export function renderPagination(container, currentPage, totalPages, onPageChange, opts = {}) {
   if (!container) return;
-  if (totalPages <= 1) {
+  const hasMoreScan = Boolean(opts.hasMoreScan);
+  if (totalPages <= 1 && !hasMoreScan) {
     container.innerHTML = '';
     return;
   }
 
   const pages = getPaginationPages(currentPage, totalPages);
+  const canGoNext = currentPage < totalPages || hasMoreScan;
+  const nextLabel = (currentPage >= totalPages && hasMoreScan) ? 'Ещё тайтлы →' : '→';
 
   let html = `
     <span class="pagination-counter" style="color: var(--text-muted); font-size: 0.88rem; margin-right: 12px; font-weight: 600;">
-      Стр. ${currentPage} из ${totalPages.toLocaleString('ru-RU')}
+      Стр. ${currentPage} из ${totalPages.toLocaleString('ru-RU')}${hasMoreScan ? '+' : ''}
     </span>
     <button type="button" class="pagination-btn prev-btn" ${currentPage <= 1 ? 'disabled' : ''} data-page="${currentPage - 1}">
       ←
@@ -28,8 +31,8 @@ export function renderPagination(container, currentPage, totalPages, onPageChang
   }
 
   html += `
-    <button type="button" class="pagination-btn next-btn" ${currentPage >= totalPages ? 'disabled' : ''} data-page="${currentPage + 1}">
-      →
+    <button type="button" class="pagination-btn next-btn" ${!canGoNext ? 'disabled' : ''} data-page="${currentPage + 1}">
+      ${nextLabel}
     </button>
   `;
 
@@ -38,7 +41,8 @@ export function renderPagination(container, currentPage, totalPages, onPageChang
   container.querySelectorAll('.pagination-btn:not([disabled])').forEach(btn => {
     btn.addEventListener('click', () => {
       const targetPage = parseInt(btn.getAttribute('data-page'), 10);
-      if (targetPage && targetPage !== currentPage && targetPage >= 1 && targetPage <= totalPages) {
+      const maxAllowed = hasMoreScan ? totalPages + 1 : totalPages;
+      if (targetPage && targetPage !== currentPage && targetPage >= 1 && targetPage <= maxAllowed) {
         onPageChange(targetPage);
       }
     });
