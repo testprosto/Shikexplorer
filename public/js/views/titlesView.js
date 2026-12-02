@@ -149,7 +149,7 @@ function renderTitlesGrid(container, titles) {
             ${year ? `<span class="pill-mini">📅 ${year}</span>` : ''}
             ${episodes ? `<span class="pill-mini">🎞️ ${episodes}</span>` : ''}
           </div>
-          <button type="button" class="char-action-btn">🌳 Семьи и персонажи →</button>
+          <button type="button" class="char-action-btn">🌳 Ветка персонажей →</button>
         </div>
       </article>
     `;

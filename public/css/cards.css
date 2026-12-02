@@ -531,33 +531,134 @@
   text-overflow: ellipsis;
 }
 
-/* Mini anime poster inside center split divider (slightly above badge) */
+/* Mini anime poster inside center split divider (clear & visible above badge) */
 .divider-anime-poster {
-  width: 38px;
-  height: 52px;
-  border-radius: 8px;
+  width: 64px;
+  height: 90px;
+  border-radius: 10px;
   object-fit: cover;
-  border: 1.5px solid rgba(139, 92, 246, 0.55);
-  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.55), 0 0 12px rgba(6, 182, 212, 0.25);
-  margin-bottom: 4px;
+  border: 2px solid rgba(139, 92, 246, 0.65);
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.6), 0 0 16px rgba(6, 182, 212, 0.28);
+  margin-bottom: 6px;
   flex-shrink: 0;
   transition: transform 0.2s ease;
 }
 
 .kinship-pair-card:hover .divider-anime-poster {
-  transform: scale(1.08);
+  transform: scale(1.06);
 }
 
 .divider-anime-placeholder {
-  width: 38px;
-  height: 38px;
-  border-radius: 10px;
+  width: 54px;
+  height: 54px;
+  border-radius: 12px;
   display: flex;
   align-items: center;
   justify-content: center;
-  font-size: 1rem;
+  font-size: 1.3rem;
   background: linear-gradient(135deg, rgba(139, 92, 246, 0.28), rgba(6, 182, 212, 0.28));
   border: 1px solid rgba(139, 92, 246, 0.45);
-  margin-bottom: 4px;
+  margin-bottom: 6px;
   flex-shrink: 0;
+}
+
+/* Shikimori-style compact character grid & mini cards */
+.shiki-chars-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(162px, 1fr));
+  gap: 16px;
+  margin-top: 18px;
+}
+
+.shiki-mini-card {
+  display: flex;
+  flex-direction: column;
+  border-radius: 14px;
+  overflow: hidden;
+  background: linear-gradient(155deg, rgba(24, 18, 50, 0.9), rgba(13, 20, 38, 0.94));
+  border: 1px solid rgba(139, 92, 246, 0.26);
+  box-shadow: 0 8px 22px rgba(4, 4, 14, 0.45);
+  cursor: pointer;
+  transition: transform 0.2s ease, border-color 0.2s ease, box-shadow 0.2s ease;
+  animation: cardFadeUp 0.3s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.shiki-mini-card:hover {
+  transform: translateY(-4px);
+  border-color: rgba(34, 211, 238, 0.55);
+  box-shadow: 0 14px 30px rgba(139, 92, 246, 0.28);
+}
+
+.shiki-mini-poster {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 3 / 4;
+  overflow: hidden;
+  background: #0d0d1a;
+}
+
+.shiki-mini-poster img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  transition: transform 0.25s ease;
+}
+
+.shiki-mini-card:hover .shiki-mini-poster img {
+  transform: scale(1.06);
+}
+
+.shiki-mini-role {
+  position: absolute;
+  left: 8px;
+  bottom: 8px;
+  font-size: 0.7rem;
+  font-weight: 700;
+  color: #fff;
+  padding: 3px 8px;
+  border-radius: 999px;
+  backdrop-filter: blur(6px);
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.5);
+}
+
+.shiki-mini-body {
+  padding: 10px 12px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  flex: 1;
+}
+
+.shiki-mini-name {
+  font-size: 0.88rem;
+  font-weight: 700;
+  color: var(--text-heading);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.shiki-mini-sub {
+  font-size: 0.75rem;
+  color: var(--text-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.shiki-mini-btn {
+  margin-top: auto;
+  padding: 6px 10px;
+  border-radius: 8px;
+  border: 1px solid rgba(139, 92, 246, 0.4);
+  background: linear-gradient(135deg, rgba(124, 58, 237, 0.35), rgba(6, 182, 212, 0.28));
+  color: #f8fafc;
+  font-size: 0.76rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: filter 0.15s ease, transform 0.15s ease;
+}
+
+.shiki-mini-card:hover .shiki-mini-btn {
+  filter: brightness(1.16);
 }

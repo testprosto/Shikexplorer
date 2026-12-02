@@ -5,6 +5,7 @@ import { router } from '../router.js';
 import { renderPagination } from '../components/pagination.js';
 import { openCharacterModal } from '../components/modal.js';
 import { showToast } from '../components/toast.js';
+import { renderPairsGrid } from './kinshipView.js';
 
 let initialized = false;
 
@@ -92,19 +93,35 @@ async function loadCharacters(opts = {}) {
       scanMore: !!opts.scanMore
     });
 
-    if (!data.characters || data.characters.length === 0) {
+    if (data.isPairMode && Array.isArray(data.pairs)) {
+      if (data.pairs.length === 0) {
+        grid.className = 'shiki-chars-grid';
+        grid.innerHTML = `
+          <div style="grid-column: 1 / -1; text-align: center; padding: 60px 20px;">
+            <div style="font-size: 2.5rem; margin-bottom: 12px;">👤</div>
+            <h3 style="font-size: 1.2rem; font-weight: 700; margin-bottom: 6px;">Пары не найдены</h3>
+            <p style="color: var(--text-muted); font-size: 0.9rem;">Нажмите «⚡ Обновить базу» или выберите другой фильтр.</p>
+          </div>
+        `;
+        if (paginationWrap) paginationWrap.innerHTML = '';
+        return;
+      }
+      grid.className = 'kinship-catalog-grid';
+      renderPairsGrid(grid, data.pairs);
+    } else if (!data.characters || data.characters.length === 0) {
+      grid.className = 'shiki-chars-grid';
       grid.innerHTML = `
         <div style="grid-column: 1 / -1; text-align: center; padding: 60px 20px;">
           <div style="font-size: 2.5rem; margin-bottom: 12px;">👤</div>
-          <h3 style="font-size: 1.25rem; font-weight: 700; margin-bottom: 6px;">Персонажи не найдены</h3>
+          <h3 style="font-size: 1.2rem; font-weight: 700; margin-bottom: 6px;">Персонажи не найдены</h3>
           <p style="color: var(--text-muted); font-size: 0.9rem;">Попробуйте сбросить фильтр или изменить запрос.</p>
         </div>
       `;
       if (paginationWrap) paginationWrap.innerHTML = '';
       return;
+    } else {
+      renderCharactersGrid(grid, data.characters);
     }
-
-    renderCharactersGrid(grid, data.characters);
 
     if (paginationWrap) {
       renderPagination(paginationWrap, data.page, data.totalPages, (newPage) => {
@@ -138,107 +155,38 @@ function getBadgeStyle(role = '') {
   return 'background: rgba(15, 23, 42, 0.85); border: 1px solid rgba(255,255,255,0.18);';
 }
 
-function renderCharacterSlot(char, slotNum) {
-  if (!char) {
-    return `
-      <div class="kinship-split-slot slot-right" style="opacity:0.45; justify-content:center; align-items:center;">
-        <span style="font-size:0.82rem; color:var(--text-muted);">Нет пары на странице</span>
-      </div>
-    `;
-  }
-
-  const img = normalizeImageUrl(char.poster || char.image);
-  const russian = char.russian || char.name || 'Персонаж';
-  const orig = char.name && char.name !== russian ? char.name : '';
-  const role = char.role && char.role !== 'Персонаж Shikimori' ? char.role : 'Персонаж';
-  const animeText = char.anime ? `🎬 ${char.anime}` : '';
-  const slotSide = slotNum === 1 ? 'slot-left' : 'slot-right';
-
-  return `
-    <div class="kinship-split-slot ${slotSide}">
-      <div class="slot-badge-header">
-        <span class="slot-num-badge">${slotNum}</span>
-        <span class="slot-title">${animeText || 'ПЕРСОНАЖ'}</span>
-      </div>
-      <button type="button" class="slot-char-col" data-char-id="${char.id}">
-        <div class="kinship-avatar-wrap">
-          <img class="kinship-avatar" src="${img}" ${imgFallbackAttr()} alt="${russian}" loading="lazy" />
-        </div>
-        <div class="kinship-char-meta">
-          <span class="kinship-char-name" title="${russian}">${russian}</span>
-          ${orig ? `<span class="kinship-char-orig" title="${orig}">${orig}</span>` : ''}
-          <span class="pill-role-slot" style="${getBadgeStyle(role)}">${role}</span>
-        </div>
-      </button>
-    </div>
-  `;
-}
-
 function renderCharactersGrid(container, characters) {
-  container.className = 'kinship-catalog-grid';
+  container.className = 'shiki-chars-grid';
   let html = '';
 
-  for (let i = 0; i < characters.length; i += 2) {
-    const c1 = characters[i];
-    const c2 = characters[i + 1] || null;
-
-    const animeTitle = c1?.anime || c2?.anime || 'База Shikimori';
-    const animeId = c1?.animeId || c2?.animeId || '';
-    const rawAnimeImg = c1?.animeImage || c2?.animeImage || '';
-    const animeImg = rawAnimeImg ? normalizeImageUrl(rawAnimeImg) : '';
+  characters.forEach(char => {
+    const img = normalizeImageUrl(char.poster || char.image);
+    const russian = char.russian || char.name || 'Персонаж';
+    const orig = char.name && char.name !== russian ? char.name : '';
+    const role = char.role && char.role !== 'Персонаж Shikimori' ? char.role : '';
+    const animeTitle = char.anime || '';
 
     html += `
-      <article class="kinship-pair-card">
-        <div class="pair-card-header">
-          <button type="button" class="pair-anime-badge" data-anime-id="${animeId}" data-anime-name="${encodeURIComponent(animeTitle)}" title="${animeTitle}">
-            <span>🎬</span>
-            <span>${animeTitle}</span>
-          </button>
-          <span class="pair-relation-pill">👥 Персонажи</span>
+      <article class="shiki-mini-card" data-char-id="${char.id}" title="${russian}">
+        <div class="shiki-mini-poster">
+          <img src="${img}" ${imgFallbackAttr()} alt="${russian}" loading="lazy" />
+          ${role ? `<span class="shiki-mini-role" style="${getBadgeStyle(role)}">${role}</span>` : ''}
         </div>
-
-        <div class="kinship-split-container">
-          ${renderCharacterSlot(c1, 1)}
-
-          <div class="kinship-split-divider">
-            ${animeImg
-              ? `<img class="divider-anime-poster" src="${animeImg}" ${imgFallbackAttr()} alt="${animeTitle}" title="Откуда: ${animeTitle}" loading="lazy" />`
-              : `<div class="divider-anime-placeholder" title="Откуда: ${animeTitle}">🎬</div>`
-            }
-            <div class="split-divider-line"></div>
-            <div class="split-divider-badge" title="${animeTitle}">
-              <span class="split-divider-icon">👤 ⇆ 👤</span>
-              <span class="split-divider-text">ГЕРОИ</span>
-            </div>
-            <div class="split-divider-line"></div>
-          </div>
-
-          ${renderCharacterSlot(c2, 2)}
+        <div class="shiki-mini-body">
+          <div class="shiki-mini-name" title="${russian}">${russian}</div>
+          <div class="shiki-mini-sub" title="${animeTitle || orig}">${animeTitle ? `🎬 ${animeTitle}` : (orig || 'Shikimori')}</div>
+          <button type="button" class="shiki-mini-btn">Карточка →</button>
         </div>
       </article>
     `;
-  }
+  });
 
   container.innerHTML = html;
 
-  container.querySelectorAll('.slot-char-col').forEach(slot => {
-    slot.addEventListener('click', (e) => {
-      e.stopPropagation();
-      const id = slot.getAttribute('data-char-id');
+  container.querySelectorAll('.shiki-mini-card').forEach(card => {
+    card.addEventListener('click', () => {
+      const id = card.getAttribute('data-char-id');
       if (id) openCharacterModal(id);
-    });
-  });
-
-  container.querySelectorAll('.pair-anime-badge').forEach(badge => {
-    badge.addEventListener('click', (e) => {
-      e.stopPropagation();
-      const animeId = badge.getAttribute('data-anime-id');
-      const animeName = decodeURIComponent(badge.getAttribute('data-anime-name') || '');
-      if (animeId) {
-        router.navigate(`tab=tree&id=${animeId}&title=${encodeURIComponent(animeName)}`);
-      } else if (animeName && animeName !== 'База Shikimori') {
-        router.navigate(`tab=titles&search=${encodeURIComponent(animeName)}`);
-      }
     });
   });
 }
