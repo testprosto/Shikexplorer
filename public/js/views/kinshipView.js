@@ -8,6 +8,24 @@ import { showToast } from '../components/toast.js';
 
 let statusPollTimer = null;
 let initialized = false;
+const prefetchedPages = new Map();
+let prefetchInFlightKey = null;
+
+function getKinshipCacheKey(page) {
+  return [
+    state.kinship.tag || 'all',
+    state.kinship.animeId || 'all',
+    state.kinship.search || '',
+    state.kinship.sort || 'default',
+    state.kinship.limit || 18,
+    page
+  ].join('|');
+}
+
+function clearPrefetchCache() {
+  prefetchedPages.clear();
+  prefetchInFlightKey = null;
+}
 
 export function initKinshipView() {
   if (initialized) return;
@@ -27,6 +45,7 @@ export function initKinshipView() {
       pill.classList.add('active');
       state.kinship.tag = tag;
       state.kinship.page = 1;
+      clearPrefetchCache();
       router.setParams({ tag, page: 1 });
       loadKinshipData();
     });
@@ -35,18 +54,21 @@ export function initKinshipView() {
   sortSelect?.addEventListener('change', (e) => {
     state.kinship.sort = e.target.value;
     state.kinship.page = 1;
+    clearPrefetchCache();
     loadKinshipData();
   });
 
   limitSelect?.addEventListener('change', (e) => {
     state.kinship.limit = parseInt(e.target.value, 10) || 18;
     state.kinship.page = 1;
+    clearPrefetchCache();
     loadKinshipData();
   });
 
   animeSelect?.addEventListener('change', (e) => {
     state.kinship.animeId = e.target.value;
     state.kinship.page = 1;
+    clearPrefetchCache();
     loadKinshipData();
   });
 
@@ -56,6 +78,7 @@ export function initKinshipView() {
     searchTimeout = setTimeout(() => {
       state.kinship.search = e.target.value.trim();
       state.kinship.page = 1;
+      clearPrefetchCache();
       loadKinshipData();
     }, 350);
   });
@@ -64,7 +87,8 @@ export function initKinshipView() {
     if (btnScanMore.disabled) return;
     btnScanMore.disabled = true;
     const oldText = btnScanMore.textContent;
-    btnScanMore.textContent = '⏳ Сканируем ещё 15 тайтлов...';
+    btnScanMore.textContent = '⏳ Сканируем новые тайтлы...';
+    clearPrefetchCache();
     pollKinshipStatus();
     try {
       await loadKinshipData({ scanMore: true });
@@ -105,17 +129,25 @@ export async function renderKinshipView(params = {}) {
 async function loadKinshipData(opts = {}) {
   const grid = document.getElementById('kinshipGrid');
   const paginationWrap = document.getElementById('kinshipPagination');
+  const loadingContainer = document.getElementById('kinshipLoading');
   if (!grid) return;
 
-  grid.innerHTML = `
-    <div style="display:flex; flex-direction:column; align-items:center; justify-content:center; padding: 60px 20px; gap: 14px;">
-      <span class="spinner-small" style="width: 36px; height: 36px; border-width: 3px;"></span>
-      <p style="color: var(--text-muted); font-size: 0.95rem;">Загрузка и анализ родственных связей Shikimori...</p>
-    </div>
-  `;
+  const currentKey = getKinshipCacheKey(state.kinship.page);
+  const cachedData = !opts.scanMore ? prefetchedPages.get(currentKey) : null;
+
+  if (!cachedData) {
+    loadingContainer?.classList.remove('hidden');
+    pollKinshipStatus();
+    grid.innerHTML = `
+      <div style="display:flex; flex-direction:column; align-items:center; justify-content:center; padding: 60px 20px; gap: 14px;">
+        <span class="spinner-small" style="width: 36px; height: 36px; border-width: 3px;"></span>
+        <p style="color: var(--text-muted); font-size: 0.95rem;">Загрузка и анализ родственных связей Shikimori...</p>
+      </div>
+    `;
+  }
 
   try {
-    const data = await api.getKinshipPairs({
+    const data = cachedData || await api.getKinshipPairs({
       tag: state.kinship.tag,
       animeId: state.kinship.animeId,
       search: state.kinship.search,
@@ -124,6 +156,10 @@ async function loadKinshipData(opts = {}) {
       limit: state.kinship.limit,
       scanMore: !!opts.scanMore
     });
+
+    if (cachedData) {
+      prefetchedPages.delete(currentKey);
+    }
 
     const items = data.items || [];
 
@@ -161,6 +197,9 @@ async function loadKinshipData(opts = {}) {
         window.scrollTo({ top: grid.offsetTop - 100, behavior: 'smooth' });
       }, { hasMoreScan: Boolean(data.hasMoreScan) });
     }
+
+    // Background prefetch of the next page (e.g. viewing page 20 -> preload page 21)
+    prefetchNextPage(data);
   } catch (err) {
     grid.innerHTML = `
       <div style="text-align: center; padding: 50px 20px; color: var(--pink-light);">
@@ -169,6 +208,57 @@ async function loadKinshipData(opts = {}) {
       </div>
     `;
     document.getElementById('retryKinshipBtn')?.addEventListener('click', () => loadKinshipData());
+  }
+}
+
+async function prefetchNextPage(currentData) {
+  const nextPage = (currentData.page || 1) + 1;
+  if (nextPage > (currentData.totalPages || 1) && !currentData.hasMoreScan) return;
+
+  const nextKey = getKinshipCacheKey(nextPage);
+  if (prefetchedPages.has(nextKey) || prefetchInFlightKey === nextKey) return;
+  prefetchInFlightKey = nextKey;
+
+  const paginationWrap = document.getElementById('kinshipPagination');
+  let statusEl = document.getElementById('kinshipPrefetchStatus');
+  if (!statusEl && paginationWrap) {
+    statusEl = document.createElement('div');
+    statusEl.id = 'kinshipPrefetchStatus';
+    statusEl.style.cssText = 'width:100%; max-width:460px; margin:10px auto 0; text-align:center; font-size:0.82rem; color:var(--text-muted);';
+    paginationWrap.appendChild(statusEl);
+  }
+
+  if (statusEl) {
+    statusEl.innerHTML = `
+      <div style="margin-bottom:4px;">⏳ Фоновая подготовка стр. ${nextPage}...</div>
+      <div style="height:4px; background:rgba(255,255,255,0.08); border-radius:999px; overflow:hidden;">
+        <div style="height:100%; width:65%; background:linear-gradient(90deg, var(--accent), #38bdf8); border-radius:999px; transition:width 0.3s;"></div>
+      </div>
+    `;
+  }
+
+  try {
+    const nextData = await api.getKinshipPairs({
+      tag: state.kinship.tag,
+      animeId: state.kinship.animeId,
+      search: state.kinship.search,
+      sort: state.kinship.sort,
+      page: nextPage,
+      limit: state.kinship.limit
+    });
+    prefetchedPages.set(nextKey, nextData);
+    if (statusEl && document.body.contains(statusEl)) {
+      statusEl.innerHTML = `
+        <div style="color:#4ade80;">✅ Стр. ${nextPage} готова в фоне (переключение мгновенное)</div>
+        <div style="height:4px; background:rgba(255,255,255,0.08); border-radius:999px; overflow:hidden; margin-top:4px;">
+          <div style="height:100%; width:100%; background:#4ade80; border-radius:999px;"></div>
+        </div>
+      `;
+    }
+  } catch (_) {
+    if (statusEl) statusEl.innerHTML = '';
+  } finally {
+    if (prefetchInFlightKey === nextKey) prefetchInFlightKey = null;
   }
 }
 

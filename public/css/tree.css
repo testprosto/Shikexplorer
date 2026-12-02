@@ -143,3 +143,127 @@
   padding: 2px 8px;
   border-radius: var(--radius-full);
 }
+
+/* Visual Branch Hierarchy */
+.tree-branch-root {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  width: 100%;
+}
+
+.tree-root-node {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 12px 20px;
+  border-radius: var(--radius-lg);
+  background: rgba(var(--accent-rgb), 0.16);
+  border: 2px solid var(--accent);
+  box-shadow: 0 8px 28px rgba(var(--accent-rgb), 0.25);
+  max-width: 440px;
+}
+
+.tree-root-poster {
+  width: 46px;
+  height: 64px;
+  border-radius: var(--radius-sm);
+  object-fit: cover;
+}
+
+.tree-root-title {
+  font-size: 1rem;
+  font-weight: 800;
+  color: var(--text-heading);
+}
+
+.tree-root-sub {
+  font-size: 0.78rem;
+  color: var(--text-muted);
+  margin-top: 2px;
+}
+
+.tree-trunk-line {
+  width: 2px;
+  height: 28px;
+  background: linear-gradient(to bottom, var(--accent), rgba(var(--accent-rgb), 0.35));
+}
+
+.tree-branch-section {
+  position: relative;
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding-top: 18px;
+  margin-bottom: 34px;
+}
+
+.tree-branch-section::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: 8%;
+  right: 8%;
+  height: 2px;
+  background: linear-gradient(90deg, transparent, rgba(var(--accent-rgb), 0.55), transparent);
+}
+
+.tree-branch-nodes {
+  position: relative;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 18px 16px;
+  padding-top: 22px;
+  width: 100%;
+}
+
+.tree-branch-item {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+
+.tree-branch-item::before {
+  content: '';
+  position: absolute;
+  top: -22px;
+  left: 50%;
+  width: 2px;
+  height: 22px;
+  background: rgba(var(--accent-rgb), 0.45);
+  transform: translateX(-50%);
+}
+
+.tree-node-card.active-node {
+  border-color: #38bdf8;
+  box-shadow: 0 0 0 2px rgba(56, 189, 248, 0.35), 0 10px 26px rgba(56, 189, 248, 0.25);
+  background: rgba(24, 38, 66, 0.96);
+}
+
+.tree-node-card.relative-node {
+  border-color: #f472b6;
+  box-shadow: 0 0 0 2px rgba(244, 114, 182, 0.3), 0 8px 22px rgba(244, 114, 182, 0.22);
+}
+
+.tree-kinship-panel {
+  width: 100%;
+  max-width: 980px;
+  margin: 0 auto 28px auto;
+  padding: 18px 20px;
+  border-radius: var(--radius-lg);
+  background: rgba(20, 20, 38, 0.94);
+  border: 1px solid rgba(var(--accent-rgb), 0.45);
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.45);
+}
+
+.tree-kinship-panel-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 14px;
+}

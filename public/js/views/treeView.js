@@ -41,25 +41,24 @@ export async function renderTreeView(params = {}) {
     const rolesData = await api.getAnimeRoles(animeId);
     const anime = rolesData.anime || {};
     const characters = rolesData.characters || [];
-    const pairs = rolesData.pairs || [];
 
     if (titleEl) titleEl.textContent = anime.russian || anime.name || animeTitle || `Аниме #${animeId}`;
     if (descEl) {
       const score = anime.score ? ` · ⭐ ${anime.score}` : '';
       const year = anime.aired_on ? ` · ${anime.aired_on.split('-')[0]}` : '';
-      descEl.textContent = `Персонажей: ${characters.length} · Найдено семейных связей: ${pairs.length}${score}${year}`;
+      descEl.textContent = `Персонажей: ${characters.length}${score}${year} · Нажмите на персонажа в ветке, чтобы открыть его семейные узы`;
     }
     if (posterEl) {
       posterEl.src = normalizeImageUrl(anime.image);
       posterEl.alt = titleEl.textContent;
     }
 
-    renderTreeCanvas(canvas, characters, pairs);
+    renderTreeCanvas(canvas, anime, characters);
   } catch (err) {
     if (canvas) {
       canvas.innerHTML = `
         <div style="text-align: center; padding: 60px 20px; color: var(--pink-light);">
-          <p style="font-weight: 700; font-size: 1.1rem; margin-bottom: 8px;">Ошибка построения древа</p>
+          <p style="font-weight: 700; font-size: 1.1rem; margin-bottom: 8px;">Ошибка построения ветки</p>
           <p style="color: var(--text-muted); font-size: 0.9rem;">${err.message}</p>
           <button type="button" class="btn-submit" id="retryTreeBtn" style="margin-top: 16px; margin-inline: auto;">Повторить попытку</button>
         </div>
@@ -69,10 +68,10 @@ export async function renderTreeView(params = {}) {
   }
 }
 
-function renderTreeCanvas(container, characters, pairs) {
+function renderTreeCanvas(container, anime, characters) {
   if (!container) return;
 
-  if (characters.length === 0 && pairs.length === 0) {
+  if (characters.length === 0) {
     container.innerHTML = `
       <div style="text-align: center; padding: 60px 20px;">
         <div style="font-size: 2.5rem; margin-bottom: 12px;">🌱</div>
@@ -85,68 +84,138 @@ function renderTreeCanvas(container, characters, pairs) {
 
   container.innerHTML = '';
 
-  // 1. Confirmed Family Clusters rendered with the cohesive split-card engine
-  if (pairs.length > 0) {
-    const cluster = document.createElement('div');
-    cluster.className = 'tree-cluster';
-    cluster.innerHTML = `<span class="tree-cluster-title">👑 ОБНАРУЖЕННЫЕ СЕМЕЙНЫЕ УЗЫ (${pairs.length})</span>`;
+  // Panel that stays hidden until the user clicks a character
+  const kinshipPanel = document.createElement('div');
+  kinshipPanel.id = 'treeSelectedKinshipPanel';
+  kinshipPanel.className = 'tree-kinship-panel hidden';
+  container.appendChild(kinshipPanel);
 
-    const pairsWrap = document.createElement('div');
-    pairsWrap.className = 'kinship-catalog-grid';
-    pairsWrap.style.width = '100%';
-    pairsWrap.style.maxWidth = '980px';
-    renderPairsGrid(pairsWrap, pairs);
+  // Branch hierarchy root
+  const branchRoot = document.createElement('div');
+  branchRoot.className = 'tree-branch-root';
 
-    cluster.appendChild(pairsWrap);
-    container.appendChild(cluster);
-  } else {
-    const emptyPairsNote = document.createElement('div');
-    emptyPairsNote.style.cssText = 'text-align:center; padding: 14px 20px; margin-bottom: 24px; border-radius: 12px; background: rgba(255,255,255,0.03); border: 1px solid var(--border); color: var(--text-muted); font-size: 0.9rem;';
-    emptyPairsNote.textContent = 'Явные семейные пары в описаниях этого тайтла не указаны. Ниже представлен весь актёрский состав — нажмите на любого персонажа, чтобы изучить его биографию.';
-    container.appendChild(emptyPairsNote);
-  }
+  const animeName = anime.russian || anime.name || 'Тайтл';
+  const rootCard = document.createElement('div');
+  rootCard.className = 'tree-root-node';
+  rootCard.innerHTML = `
+    <img class="tree-root-poster" src="${normalizeImageUrl(anime.image)}" ${imgFallbackAttr()} alt="${animeName}" />
+    <div>
+      <div class="tree-root-title">🌳 ${animeName}</div>
+      <div class="tree-root-sub">Всего персонажей: ${characters.length} · Нажмите на любого для поиска семьи</div>
+    </div>
+  `;
+  branchRoot.appendChild(rootCard);
 
-  // Build quick role map from discovered pairs
-  const roleMap = new Map();
-  pairs.forEach(p => {
-    if (p.char1?.id) roleMap.set(Number(p.char1.id), p.char1.role);
-    if (p.char2?.id) roleMap.set(Number(p.char2.id), p.char2.role);
-  });
+  const trunk = document.createElement('div');
+  trunk.className = 'tree-trunk-line';
+  branchRoot.appendChild(trunk);
 
-  // 2. Main Characters
   const mainChars = characters.filter(c => (c.roles || []).includes('Main'));
   const supportingChars = characters.filter(c => !(c.roles || []).includes('Main'));
 
   if (mainChars.length > 0) {
-    const mainDiv = document.createElement('div');
-    mainDiv.className = 'tree-cluster';
-    mainDiv.innerHTML = `
-      <span class="tree-cluster-title">⭐ ГЛАВНЫЕ ГЕРОИ (${mainChars.length})</span>
-      <div class="tree-cluster-nodes">
-        ${mainChars.map(c => renderNodeCard(c, roleMap.get(Number(c.id)) || 'Главный герой')).join('')}
+    const mainSection = document.createElement('div');
+    mainSection.className = 'tree-branch-section';
+    mainSection.innerHTML = `
+      <span class="tree-cluster-title">⭐ ВЕТКА: ГЛАВНЫЕ ГЕРОИ (${mainChars.length})</span>
+      <div class="tree-trunk-line" style="height:18px;"></div>
+      <div class="tree-branch-nodes">
+        ${mainChars.map(c => `<div class="tree-branch-item">${renderNodeCard(c, 'Главный герой')}</div>`).join('')}
       </div>
     `;
-    container.appendChild(mainDiv);
+    branchRoot.appendChild(mainSection);
   }
 
-  // 3. Supporting Characters
   if (supportingChars.length > 0) {
-    const supDiv = document.createElement('div');
-    supDiv.className = 'tree-cluster';
-    supDiv.innerHTML = `
-      <span class="tree-cluster-title">👥 ВТОРОСТЕПЕННЫЕ ПЕРСОНАЖИ (${supportingChars.length})</span>
-      <div class="tree-cluster-nodes">
-        ${supportingChars.slice(0, 60).map(c => renderNodeCard(c, roleMap.get(Number(c.id)) || (c.roles || []).join(', ') || 'Персонаж')).join('')}
+    const supSection = document.createElement('div');
+    supSection.className = 'tree-branch-section';
+    supSection.innerHTML = `
+      <span class="tree-cluster-title">👥 ВЕТКА: ОСТАЛЬНЫЕ ПЕРСОНАЖИ (${supportingChars.length})</span>
+      <div class="tree-trunk-line" style="height:18px;"></div>
+      <div class="tree-branch-nodes">
+        ${supportingChars.map(c => `<div class="tree-branch-item">${renderNodeCard(c, (c.roles || []).join(', ') || 'Персонаж')}</div>`).join('')}
       </div>
     `;
-    container.appendChild(supDiv);
+    branchRoot.appendChild(supSection);
   }
 
+  container.appendChild(branchRoot);
+
+  // Discover kinship ONLY after clicking a character
   container.querySelectorAll('.tree-node-card').forEach(card => {
-    card.addEventListener('click', (e) => {
+    card.addEventListener('click', async (e) => {
       e.stopPropagation();
-      const id = card.getAttribute('data-char-id');
-      if (id) openCharacterModal(id);
+      const charId = Number(card.getAttribute('data-char-id'));
+      const charName = card.querySelector('.tree-node-name')?.textContent || 'Персонаж';
+      if (!charId) return;
+
+      container.querySelectorAll('.tree-node-card').forEach(c => {
+        c.classList.remove('active-node', 'relative-node');
+      });
+      card.classList.add('active-node');
+
+      kinshipPanel.classList.remove('hidden');
+      kinshipPanel.innerHTML = `
+        <div class="tree-kinship-panel-header">
+          <div>
+            <h3 style="margin:0; font-size:1.05rem;">🧬 Семейные узы: ${charName}</h3>
+            <p style="margin:4px 0 0; color: var(--text-muted); font-size:0.85rem;">Анализ биографий и родственных связей персонажа...</p>
+          </div>
+          <button type="button" class="btn-submit" id="openSelectedCharModalBtn">👤 Полная карточка</button>
+        </div>
+        <div style="display:flex; align-items:center; gap:10px; padding:12px 0;">
+          <span class="spinner-small" style="width:22px; height:22px;"></span>
+          <span style="color:var(--text-muted); font-size:0.9rem;">Сканируем родственные связи...</span>
+        </div>
+      `;
+      document.getElementById('openSelectedCharModalBtn')?.addEventListener('click', () => openCharacterModal(charId));
+      kinshipPanel.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+
+      try {
+        const res = await api.getAnimeRoles(anime.id, { withKinship: true, charId });
+        const pairs = res.pairs || [];
+
+        const relativeIds = new Set();
+        pairs.forEach(p => {
+          const id1 = Number(p.char1?.id);
+          const id2 = Number(p.char2?.id);
+          if (id1 && id1 !== charId) relativeIds.add(id1);
+          if (id2 && id2 !== charId) relativeIds.add(id2);
+        });
+
+        container.querySelectorAll('.tree-node-card').forEach(c => {
+          const nid = Number(c.getAttribute('data-char-id'));
+          if (relativeIds.has(nid)) c.classList.add('relative-node');
+        });
+
+        const headerHtml = `
+          <div class="tree-kinship-panel-header">
+            <div>
+              <h3 style="margin:0; font-size:1.05rem;">🧬 Семейные узы: ${charName} (${pairs.length})</h3>
+              <p style="margin:4px 0 0; color: var(--text-muted); font-size:0.85rem;">Родственники также подсвечены розовой рамкой в ветке ниже.</p>
+            </div>
+            <div style="display:flex; gap:8px;">
+              <button type="button" class="btn-submit" id="openSelectedCharModalBtn">👤 Полная карточка</button>
+            </div>
+          </div>
+        `;
+
+        if (pairs.length > 0) {
+          kinshipPanel.innerHTML = `${headerHtml}<div id="treeCharPairsGrid" class="kinship-catalog-grid"></div>`;
+          const pairsGrid = document.getElementById('treeCharPairsGrid');
+          renderPairsGrid(pairsGrid, pairs);
+        } else {
+          kinshipPanel.innerHTML = `
+            ${headerHtml}
+            <p style="color:var(--text-muted); font-size:0.9rem; margin:0;">
+              У этого персонажа не найдено прямых родственных связей в описаниях тайтла. Откройте «Полная карточка», чтобы посмотреть биографию.
+            </p>
+          `;
+        }
+        document.getElementById('openSelectedCharModalBtn')?.addEventListener('click', () => openCharacterModal(charId));
+      } catch (err) {
+        kinshipPanel.innerHTML += `<p style="color:var(--pink-light); font-size:0.85rem;">Ошибка поиска связей: ${err.message}</p>`;
+      }
     });
   });
 }

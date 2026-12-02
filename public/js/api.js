@@ -75,8 +75,11 @@ class ApiClient {
   }
 
   // Single Anime Roles & Graph Data
-  async getAnimeRoles(animeId) {
-    return this.fetchJson(`/api/roles?id=${encodeURIComponent(animeId)}`);
+  async getAnimeRoles(animeId, opts = {}) {
+    const params = new URLSearchParams({ id: String(animeId) });
+    if (opts.withKinship) params.set('withKinship', '1');
+    if (opts.charId) params.set('charId', String(opts.charId));
+    return this.fetchJson(`/api/roles?${params.toString()}`);
   }
 
   // Single Character Info
