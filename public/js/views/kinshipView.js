@@ -346,8 +346,10 @@ function populateAnimeFilterList(list) {
   animeSelect.innerHTML = '<option value="all">🎬 Все тайтлы (' + list.length + ')</option>';
   list.forEach(item => {
     const opt = document.createElement('option');
-    opt.value = item.animeRu || item.anime;
-    opt.textContent = `🎬 ${item.animeRu || item.anime} (${item.count})`;
+    opt.value = item.id && item.id > 0 ? String(item.id) : (item.animeRu || item.anime);
+    opt.textContent = item.count > 0
+      ? `🎬 ${item.animeRu || item.anime} (${item.count})`
+      : `🎬 ${item.animeRu || item.anime} (сканировать)`;
     animeSelect.appendChild(opt);
   });
   animeSelect.value = currentVal;
