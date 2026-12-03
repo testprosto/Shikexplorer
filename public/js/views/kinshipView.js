@@ -392,10 +392,12 @@ export function renderPairsGrid(container, pairs) {
 
           <!-- Divider -->
           <div class="kinship-split-divider">
-            ${animeImg
-              ? `<img class="divider-anime-poster" src="${animeImg}" ${imgFallbackAttr()} alt="${animeRu}" title="Тайтл: ${animeRu}" loading="lazy" />`
-              : `<div class="divider-anime-placeholder" title="Тайтл: ${animeRu}">🎬</div>`
-            }
+            <a href="${shikiHref}" target="_blank" rel="noopener noreferrer" title="Открыть тайтл на Shikimori: ${animeRu}" onclick="event.stopPropagation();" style="display:inline-flex; text-decoration:none;">
+              ${animeImg
+                ? `<img class="divider-anime-poster" src="${animeImg}" ${imgFallbackAttr()} alt="${animeRu}" loading="lazy" />`
+                : `<div class="divider-anime-placeholder">🎬</div>`
+              }
+            </a>
             <div class="split-divider-line"></div>
             <div class="split-divider-badge" title="${relLabel}">
               <span class="split-divider-icon">${bridgeIcon}</span>

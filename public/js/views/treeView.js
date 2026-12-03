@@ -100,12 +100,17 @@ function renderTreeCanvas(container, anime, characters) {
   branchRoot.className = 'tree-branch-root';
 
   const animeName = anime.russian || anime.name || 'Тайтл';
-  const rootCard = document.createElement('div');
+  const rootCard = document.createElement('a');
   rootCard.className = 'tree-root-node';
+  rootCard.href = `https://shikimori.io/animes/${anime.id}`;
+  rootCard.target = '_blank';
+  rootCard.rel = 'noopener noreferrer';
+  rootCard.style.textDecoration = 'none';
+  rootCard.title = `Открыть «${animeName}» на Shikimori`;
   rootCard.innerHTML = `
     <img class="tree-root-poster" src="${normalizeImageUrl(anime.image)}" ${imgFallbackAttr()} alt="${animeName}" />
     <div>
-      <div class="tree-root-title">🌳 ${animeName}</div>
+      <div class="tree-root-title">🌳 ${animeName} <span style="font-size:0.75rem; color:var(--cyan-light);">↗</span></div>
       <div class="tree-root-sub">Всего персонажей: ${characters.length} · Нажмите на любого для поиска семьи</div>
     </div>
   `;
