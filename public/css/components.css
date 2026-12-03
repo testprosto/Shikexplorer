@@ -1,22 +1,24 @@
 /* Main Navigation Tabs Bar */
 .main-tabs-bar {
   position: sticky;
-  top: 65px;
+  top: 64px;
   z-index: 90;
-  background: rgba(7, 7, 13, 0.75);
-  backdrop-filter: blur(14px);
-  -webkit-backdrop-filter: blur(14px);
-  padding: 6px 0;
-  border-bottom: 1px solid var(--border);
+  background: linear-gradient(90deg, rgba(16, 13, 36, 0.86), rgba(24, 16, 46, 0.86), rgba(12, 22, 42, 0.86));
+  backdrop-filter: blur(18px);
+  -webkit-backdrop-filter: blur(18px);
+  padding: 8px 12px;
+  border: 1px solid rgba(139, 92, 246, 0.28);
+  border-radius: 18px;
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.45), inset 0 1px 0 rgba(255, 255, 255, 0.06);
 }
 
 .main-tabs-container {
   display: flex;
   align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
   gap: 8px;
-  overflow-x: auto;
-  scrollbar-width: none;
-  padding: 4px 0;
+  padding: 2px 0;
 }
 
 .main-tabs-container::-webkit-scrollbar {
@@ -26,13 +28,14 @@
 .main-tab-btn {
   display: inline-flex;
   align-items: center;
-  gap: 8px;
-  padding: 9px 18px;
+  justify-content: center;
+  gap: 7px;
+  padding: 9px 16px;
   border-radius: var(--radius-full);
-  background: rgba(255, 255, 255, 0.04);
-  border: 1px solid var(--border);
+  background: rgba(255, 255, 255, 0.05);
+  border: 1px solid rgba(255, 255, 255, 0.1);
   color: var(--text-muted);
-  font-size: 0.88rem;
+  font-size: 0.86rem;
   font-weight: 600;
   cursor: pointer;
   white-space: nowrap;
@@ -889,6 +892,88 @@ body.show-spoilers .spoiler-inline {
 ::-webkit-scrollbar-thumb {
   background: linear-gradient(180deg, #8b5cf6, #ec4899, #06b6d4);
   border-radius: 999px;
+}
+
+.pair-ext-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  font-size: 0.75rem;
+  font-weight: 700;
+  text-decoration: none;
+  color: #67e8f9;
+  background: rgba(6, 182, 212, 0.14);
+  border: 1px solid rgba(34, 211, 238, 0.35);
+  transition: filter 0.15s ease, transform 0.15s ease;
+  white-space: nowrap;
+}
+
+.pair-ext-link:hover {
+  filter: brightness(1.18);
+  transform: translateY(-1px);
+}
+
+/* Responsive Optimization for Mobile, Tablet & Desktop */
+@media (max-width: 900px) {
+  .main-tabs-bar {
+    top: 56px;
+    border-radius: 14px;
+    padding: 6px 8px;
+  }
+  .main-tabs-container {
+    justify-content: flex-start;
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+  }
+  .main-tab-btn {
+    padding: 8px 13px;
+    font-size: 0.82rem;
+  }
+}
+
+@media (max-width: 640px) {
+  .topbar-meta {
+    gap: 6px;
+  }
+  .topbar-btn {
+    padding: 6px 10px;
+    font-size: 0.74rem;
+  }
+  .live-badge {
+    display: none;
+  }
+  .titles-filter-controls {
+    width: 100%;
+    display: grid;
+    grid-template-columns: 1fr;
+    gap: 8px;
+  }
+  .anime-combobox,
+  .catalog-select,
+  .btn-scan-more {
+    width: 100% !important;
+    min-width: 0 !important;
+  }
+  .kinship-split-container {
+    grid-template-columns: 1fr !important;
+    gap: 10px !important;
+  }
+  .kinship-split-divider {
+    flex-direction: row !important;
+    padding: 4px 0;
+  }
+  .divider-anime-poster {
+    width: 48px;
+    height: 66px;
+    margin-bottom: 0;
+  }
+  .shiki-chars-grid {
+    grid-template-columns: repeat(auto-fill, minmax(136px, 1fr)) !important;
+    gap: 10px !important;
+  }
 }
 
 /* Searchable Anime Combobox with Posters */

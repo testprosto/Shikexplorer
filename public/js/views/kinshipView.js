@@ -354,14 +354,21 @@ export function renderPairsGrid(container, pairs) {
     const { theme, slot1Title, slot2Title, bridgeIcon } = getSlotMeta(pair);
     const relLabel = pair.relationLabel || 'Родство';
 
+    const shikiHref = Number(animeId) > 0
+      ? `https://shikimori.io/animes/${animeId}`
+      : (c1.id ? `https://shikimori.io/characters/${c1.id}` : 'https://shikimori.io');
+
     html += `
       <article class="kinship-pair-card ${theme}">
         <div class="pair-card-header">
-          <button type="button" class="pair-anime-badge" data-anime-id="${animeId}" data-anime-name="${encodeURIComponent(animeRu)}" title="Открыть древо этого аниме">
+          <button type="button" class="pair-anime-badge" data-anime-id="${animeId}" data-anime-name="${encodeURIComponent(animeRu)}" title="Открыть ветку персонажей этого аниме">
             <span>🎬</span>
             <span>${animeRu}</span>
           </button>
-          <span class="pair-relation-pill">${relLabel}</span>
+          <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
+            <span class="pair-relation-pill">${relLabel}</span>
+            <a href="${shikiHref}" target="_blank" rel="noopener noreferrer" class="pair-ext-link" title="Открыть на Shikimori" onclick="event.stopPropagation();">Shikimori ↗</a>
+          </div>
         </div>
 
         <div class="kinship-split-container">

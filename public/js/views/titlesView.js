@@ -149,7 +149,10 @@ function renderTitlesGrid(container, titles) {
             ${year ? `<span class="pill-mini">📅 ${year}</span>` : ''}
             ${episodes ? `<span class="pill-mini">🎞️ ${episodes}</span>` : ''}
           </div>
-          <button type="button" class="char-action-btn">🌳 Ветка персонажей →</button>
+          <div style="display:flex; gap:6px; align-items:center; margin-top:auto;">
+            <button type="button" class="char-action-btn" style="flex:1;">🌳 Ветка</button>
+            <a href="https://shikimori.io/animes/${anime.id}" target="_blank" rel="noopener noreferrer" class="pair-ext-link" style="padding:7px 10px;" title="Открыть на Shikimori" onclick="event.stopPropagation();">Shiki ↗</a>
+          </div>
         </div>
       </article>
     `;
