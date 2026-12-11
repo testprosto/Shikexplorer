@@ -10,6 +10,10 @@ let statusPollTimer = null;
 let initialized = false;
 const prefetchedPages = new Map();
 let prefetchInFlightKey = null;
+let autoScanTimer = null;
+let autoScanInFlight = false;
+let autoScanStopped = false;
+let autoScanErrorShown = false;
 
 function getKinshipCacheKey(page) {
   return [
@@ -38,6 +42,31 @@ export function initKinshipView() {
   const limitSelect = document.getElementById('kinshipLimit');
   const searchInput = document.getElementById('kinshipSearch');
   const btnScanMore = document.getElementById('btnScanMoreTitles');
+  const scanModeSelect = document.getElementById('kinshipScanMode');
+  if (scanModeSelect) scanModeSelect.value = state.kinship.scanMode || 'manual';
+  updateScanModeUI();
+
+  scanModeSelect?.addEventListener('change', (e) => {
+    state.kinship.scanMode = e.target.value === 'auto' ? 'auto' : 'manual';
+    localStorage.setItem('shiki_kinship_scan_mode', state.kinship.scanMode);
+    updateScanModeUI();
+    if (state.kinship.scanMode === 'auto') {
+      autoScanStopped = false;
+      scheduleAutoScan(700);
+      showToast('Автосканирование включено. Экран не будет перескакивать к новым карточкам.', 'success');
+    } else {
+      stopAutoScan();
+      showToast('Ручное сканирование включено.', 'info');
+    }
+  });
+
+  state.on('tabChange', (tab) => {
+    if (tab !== 'kinship') stopAutoScan();
+    else if (state.kinship.scanMode === 'auto') {
+      autoScanStopped = false;
+      scheduleAutoScan(700);
+    }
+  });
 
   const animeCombobox = document.getElementById('kinshipAnimeCombobox');
   const animeTrigger = document.getElementById('kinshipAnimeTrigger');
@@ -136,7 +165,7 @@ export function initKinshipView() {
     clearPrefetchCache();
     pollKinshipStatus();
     try {
-      await loadKinshipData({ scanMore: true });
+      await loadKinshipData({ scanMore: true, focusNewCard: true });
       showToast('База семейных связей расширена новыми тайтлами!', 'success');
     } finally {
       btnScanMore.disabled = false;
@@ -145,6 +174,10 @@ export function initKinshipView() {
   });
 
   pollKinshipStatus();
+  if (state.kinship.scanMode === 'auto') {
+    autoScanStopped = false;
+    scheduleAutoScan(700);
+  }
 }
 
 export async function renderKinshipView(params = {}) {
@@ -176,9 +209,10 @@ async function loadKinshipData(opts = {}) {
   if (!grid) return;
 
   const currentKey = getKinshipCacheKey(state.kinship.page);
+  const previousData = window.__lastKinshipResponse || null;
   const cachedData = !opts.scanMore ? prefetchedPages.get(currentKey) : null;
 
-  if (!cachedData) {
+  if (!cachedData && !opts.silent) {
     loadingContainer?.classList.remove('hidden');
     pollKinshipStatus();
     grid.innerHTML = `
@@ -216,6 +250,7 @@ async function loadKinshipData(opts = {}) {
     }
 
     if (items.length === 0) {
+      if (opts.silent) return data;
       grid.innerHTML = `
         <div style="text-align: center; padding: 60px 20px;">
           <div style="font-size: 2.5rem; margin-bottom: 12px;">🔍</div>
@@ -233,6 +268,19 @@ async function loadKinshipData(opts = {}) {
 
     renderPairsGrid(grid, items);
 
+    // После сканирования прокручиваем к реально добавленной карточке,
+    // а не просто к началу сетки. Это сохраняет ощущение непрерывного списка.
+    if (opts.preserveScroll) {
+      // Quiet auto mode: keep the user's current viewport exactly where it is.
+    } else if (opts.focusFirstCard) {
+      requestAnimationFrame(() => scrollToKinshipCard('first'));
+    } else if (opts.focusNewCard && previousData &&
+      Number(data.total || 0) > Number(previousData.total || 0) &&
+      (data.page || 1) === (previousData.page || 1) &&
+      items.length > ((previousData.items || []).length)) {
+      requestAnimationFrame(() => scrollToKinshipCard('last'));
+    }
+
     if (paginationWrap) {
       renderPagination(paginationWrap, data.page, data.totalPages, async (newPage) => {
         // At the end of the currently collected dataset, "Ещё тайтлы" must
@@ -240,30 +288,40 @@ async function loadKinshipData(opts = {}) {
         if (newPage > data.totalPages && data.hasMoreScan) {
           state.kinship.page = data.page || 1;
           router.setParams({ page: state.kinship.page });
-          await loadKinshipData({ scanMore: true });
+          await loadKinshipData({ scanMore: true, focusNewCard: true });
 
-          // A scan may add fewer items than required for another full page.
-          // Move forward only when the refreshed dataset actually has that page.
+          // Каждый найденный элемент занимает следующее свободное место.
+          // Когда текущая страница заполнена, переходим на следующую и
+          // фокусируем первую карточку новой страницы.
           const refreshed = window.__lastKinshipResponse;
           if (refreshed && refreshed.totalPages >= newPage) {
             state.kinship.page = newPage;
             router.setParams({ page: newPage });
-            await loadKinshipData();
+            await loadKinshipData({ focusFirstCard: true });
           } else {
-            showToast('Новые тайтлы проверены. Нажмите «Ещё тайтлы» снова, чтобы продолжить расширение базы.', 'info');
+            showToast('Новые тайтлы проверены. Следующая найденная связь займёт свободное место на этой странице.', 'info');
           }
         } else {
           state.kinship.page = newPage;
           router.setParams({ page: newPage });
           await loadKinshipData();
         }
-        window.scrollTo({ top: grid.offsetTop - 100, behavior: 'smooth' });
+        if (newPage > data.totalPages && data.hasMoreScan) {
+          if (state.kinship.page === newPage) scrollToKinshipCard('first');
+        } else {
+          scrollToKinshipCard('top');
+        }
       }, { hasMoreScan: Boolean(data.hasMoreScan) });
     }
 
     // Background prefetch of the next page (e.g. viewing page 20 -> preload page 21)
     prefetchNextPage(data);
+    return data;
   } catch (err) {
+    if (opts.silent) {
+      console.warn('[Kinship auto-scan] Не удалось обновить карточки:', err);
+      return null;
+    }
     grid.innerHTML = `
       <div style="text-align: center; padding: 50px 20px; color: var(--pink-light);">
         <p style="font-weight: 600;">Ошибка загрузки данных: ${err.message}</p>
@@ -271,7 +329,78 @@ async function loadKinshipData(opts = {}) {
       </div>
     `;
     document.getElementById('retryKinshipBtn')?.addEventListener('click', () => loadKinshipData());
+    return null;
   }
+}
+
+function updateScanModeUI() {
+  const button = document.getElementById('btnScanMoreTitles');
+  const status = document.getElementById('kinshipAutoScanStatus');
+  const automatic = state.kinship.scanMode === 'auto';
+  if (button) button.style.display = automatic ? 'none' : '';
+  if (status) status.style.display = automatic ? 'inline-flex' : 'none';
+}
+
+function stopAutoScan() {
+  if (autoScanTimer) clearTimeout(autoScanTimer);
+  autoScanTimer = null;
+}
+
+function scheduleAutoScan(delay = 3000) {
+  stopAutoScan();
+  if (state.kinship.scanMode !== 'auto' || state.activeTab !== 'kinship' || autoScanStopped) return;
+  autoScanTimer = setTimeout(runAutoScanStep, delay);
+}
+
+async function runAutoScanStep() {
+  if (autoScanInFlight || state.kinship.scanMode !== 'auto' || state.activeTab !== 'kinship' || autoScanStopped) return;
+  // Avoid silently scanning a single selected title or a search result set.
+  if ((state.kinship.animeId && state.kinship.animeId !== 'all') || (state.kinship.search || '').trim()) {
+    const statusHint = document.getElementById('kinshipAutoScanStatus');
+    if (statusHint) statusHint.innerHTML = '<span class="status-dot"></span> Автосканирование: выберите «Все тайтлы» и очистите поиск';
+    scheduleAutoScan(5000);
+    return;
+  }
+
+  autoScanInFlight = true;
+  const status = document.getElementById('kinshipAutoScanStatus');
+  if (status) status.innerHTML = '<span class="status-dot pulsing"></span> Ищем новые карточки…';
+  try {
+    const data = await loadKinshipData({ scanMore: true, silent: true, preserveScroll: true });
+    autoScanErrorShown = false;
+    if (data && data.hasMoreScan) {
+      if (status) status.innerHTML = '<span class="status-dot pulsing"></span> Автосканирование включено';
+      scheduleAutoScan(2500);
+    } else if (!data) {
+      if (status) status.innerHTML = '<span class="status-dot"></span> Повторная попытка через 12 сек.';
+      scheduleAutoScan(12000);
+    } else {
+      autoScanStopped = true;
+      if (status) status.innerHTML = '<span class="status-dot"></span> Новых тайтлов для сканирования пока нет';
+    }
+  } catch (err) {
+    if (!autoScanErrorShown) {
+      showToast('Автосканирование временно не удалось. Повторим попытку позже.', 'info');
+      autoScanErrorShown = true;
+    }
+    if (status) status.innerHTML = '<span class="status-dot"></span> Повторная попытка через 12 сек.';
+    scheduleAutoScan(12000);
+  } finally {
+    autoScanInFlight = false;
+  }
+}
+
+function scrollToKinshipCard(position = 'top') {
+  const grid = document.getElementById('kinshipGrid');
+  if (!grid) return;
+  const cards = grid.querySelectorAll('.kinship-pair-card');
+  const target = position === 'first' ? cards[0]
+    : position === 'last' ? cards[cards.length - 1]
+    : null;
+  const top = target
+    ? target.getBoundingClientRect().top + window.scrollY - 110
+    : grid.getBoundingClientRect().top + window.scrollY - 100;
+  window.scrollTo({ top: Math.max(0, top), behavior: 'smooth' });
 }
 
 async function prefetchNextPage(currentData) {
