@@ -1,0 +1,1441 @@
+# ============================================================
+# ЯЧЕЙКА 1: v39.1 — ТЁМНЫЙ ДИЗАЙН + КОМБО-СОРТИРОВКИ + МУЛЬТИ-ВЫБОР (ПОЛНАЯ ВЕРСИЯ)
+# ============================================================
+
+print("📥 Проверка библиотек...")
+!pip install -q huggingface_hub pandas ipywidgets requests tqdm pyyaml 2>&1 | tail -1
+
+import subprocess, sys, os, warnings, json, requests, pickle, re, yaml, hashlib
+from datetime import datetime, timedelta
+import pandas as pd
+import ipywidgets as widgets
+from IPython.display import display, clear_output, HTML
+from google.colab import output as colab_output
+from huggingface_hub import HfApi, hf_hub_download, list_repo_files, model_info
+
+warnings.filterwarnings("ignore")
+os.environ["HF_HUB_DISABLE_SYMLINKS_WARNING"] = "1"
+
+VERIFIED_IDS = [
+    "kotoba-tech/kotoba-whisper-v2.2",
+    "reazon-research/reazonspeech-espnet-v2",
+    "jonatasgrosman/wav2vec2-large-xlsr-53-japanese",
+    "jaykwok/Qwen3-ASR-1.7B-JA-Anime-Galgame-hf",
+]
+
+SELECTED_MODELS_FILE = "/tmp/selected_models.json"
+selected_models_ids = set()
+
+# ============================================================
+# КЭШ
+# ============================================================
+CACHE_DIR = "/tmp/asr_benchmark_cache"
+os.makedirs(CACHE_DIR, exist_ok=True)
+CACHE_TTL_META = timedelta(hours=12)
+CACHE_TTL_README = timedelta(days=3)
+CACHE_TTL_SCAN = timedelta(hours=6)
+
+def cache_path(key, prefix="m"):
+    return os.path.join(CACHE_DIR, f"{prefix}_{hashlib.md5(key.encode()).hexdigest()}.json")
+
+def cache_get(key, prefix="m", ttl=CACHE_TTL_META):
+    p = cache_path(key, prefix)
+    if os.path.exists(p):
+        try:
+            with open(p) as f:
+                d = json.load(f)
+            if datetime.now() - datetime.fromisoformat(d.get('_t', '2000-01-01T00:00:00')) < ttl:
+                return d.get('_d')
+        except: pass
+    return None
+
+def cache_set(key, data, prefix="m"):
+    try:
+        with open(cache_path(key, prefix), 'w') as f:
+            json.dump({'_t': datetime.now().isoformat(), '_d': data}, f)
+    except: pass
+
+# ============================================================
+# БЫСТРОЕ ОПРЕДЕЛЕНИЕ ПО ИМЕНИ
+# ============================================================
+def quick_detect(model_id):
+    m = model_id.lower()
+
+    arch_map = {
+        'whisper':'Whisper','kotoba':'Kotoba-Whisper','wav2vec2':'Wav2Vec2','wavlm':'WavLM',
+        'hubert':'HuBERT','data2vec':'Data2Vec','qwen':'Qwen-ASR','canary':'Canary',
+        'parakeet':'Parakeet','sensevoice':'SenseVoice','seamless':'SeamlessM4T',
+        'speecht5':'SpeechT5','speech2text':'Speech2Text','mms':'MMS','ovis':'Ovis-ASR',
+        'step':'Step-Audio','kyutai':'Kyutai','moshi':'Moshi','spark':'Spark-ASR',
+        'granite':'Granite Speech','salmoon':'SALMONN','flamingo':'Audio Flamingo',
+        'phi':'Phi-Multimodal','speechgpt':'SpeechGPT','minicpm':'MiniCPM-o',
+        'funasr':'FunASR','paraformer':'Paraformer','conformer':'Conformer',
+        'espnet':'ESPnet','reazon':'ReazonSpeech','nemo':'NeMo',
+    }
+    arch = 'Unknown'
+    for k, v in arch_map.items():
+        if k in m: arch = v; break
+
+    backend_map = {
+        'whisper':'Whisper','kotoba':'Whisper','faster':'CTranslate2',
+        'wav2vec2':'CTC','wavlm':'CTC','hubert':'CTC','qwen':'Qwen',
+        'canary':'NeMo','parakeet':'NeMo','sensevoice':'SenseVoice',
+        'seamless':'Seamless','funasr':'FunASR','espnet':'ESPnet',
+        'reazon':'ESPnet','nemo':'NeMo','gguf':'Whisper.cpp','mlx':'MLX',
+        'ct2':'CTranslate2','onnx':'ONNX Runtime','openvino':'OpenVINO',
+    }
+    backend = 'Unknown'
+    for k, v in backend_map.items():
+        if k in m: backend = v; break
+
+    fmts = set()
+    if any(x in m for x in ['fp16','float16','-f16']): fmts.add('FP16')
+    elif any(x in m for x in ['bf16']): fmts.add('BF16')
+    elif any(x in m for x in ['int8','-q8','q8']): fmts.add('INT8')
+    elif any(x in m for x in ['q4','int4','4bit']): fmts.add('INT4')
+    elif any(x in m for x in ['gguf']): fmts.add('GGUF')
+    elif any(x in m for x in ['onnx']): fmts.add('ONNX')
+    else: fmts.add('FP32')
+
+    sz = 0
+    for pat, val in [(r'tiny',0.1),(r'small',0.5),(r'base',1.0),(r'medium',3.0),(r'large',6.0),(r'xlarge',12.0)]:
+        if re.search(pat, m): sz = val; break
+    match = re.search(r'(\d+)m', m)
+    if match: sz = int(match.group(1))/1000
+    match = re.search(r'(\d+\.?\d*)b', m)
+    if match: sz = float(match.group(1))*2
+
+    ep = '?'; sc = '?'
+    if sz > 0:
+        bpp = 2 if 'FP16' in fmts else 1 if 'INT8' in fmts else 0.5 if 'INT4' in fmts else 4
+        p = (sz*1024**3)/bpp
+        if p > 1e9: ep = f"{p/1e9:.1f}B"
+        elif p > 1e6: ep = f"{p/1e6:.0f}M"
+        if 'B' in ep:
+            pn = float(ep.replace('B',''))
+            if pn<0.5: sc='Tiny'
+            elif pn<1: sc='Small'
+            elif pn<3: sc='Base'
+            elif pn<7: sc='Medium'
+            elif pn<13: sc='Large'
+            else: sc='Huge'
+
+    if 'INT4' in fmts: vram_gb, vd = sz*0.8, "INT4/Q4"
+    elif 'INT8' in fmts: vram_gb, vd = sz*1.5, "INT8"
+    elif 'FP16' in fmts: vram_gb, vd = sz*2.5, "FP16"
+    elif 'GGUF' in fmts: vram_gb, vd = sz*1.2, "GGUF"
+    else: vram_gb, vd = sz*3.5, "FP32"
+
+    ja = any(x in m for x in ['ja','japanese','jpn','jp-','-jp','kotoba','reazon'])
+    tok = 'Whisper' if 'whisper' in m else 'Qwen BPE' if 'qwen' in m else 'CTC' if any(x in m for x in ['wav2vec2','hubert']) else 'Canary' if 'canary' in m else 'Parakeet' if 'parakeet' in m else 'SenseVoice' if 'sensevoice' in m else 'SeamlessM4T' if 'seamless' in m else 'Llama BPE' if 'llama' in m else '?'
+
+    return {
+        "id":model_id,"size_gb":round(sz,2),"size_str":f"{sz:.2f} GB" if sz>0 else "?",
+        "estimated_params":ep,"size_category":sc,"vram":f"≈{vram_gb:.1f} GB" if sz>0 else "?",
+        "vram_gb":round(vram_gb,1),"vram_detail":vd,
+        "can_run_on_colab":vram_gb<=14 if sz>0 else True,
+        "tokenizer":tok,"model_type":arch.lower(),"architectures":arch,
+        "architecture_family":arch,"pipeline_tag":"automatic-speech-recognition",
+        "primary_backend":backend,"formats":', '.join(fmts),"formats_list":list(fmts),
+        "ja_support":ja,"_loaded":False,"_config":False,"_tok":False,
+        "dl":0,"likes":0,"date_obj":datetime(2000,1,1),"date_str":"?",
+    }
+
+# ============================================================
+# ЛЕНИВАЯ ЗАГРУЗКА
+# ============================================================
+def load_config(model_id):
+    ck = f"cfg_{model_id}"
+    c = cache_get(ck, "cfg")
+    if c: return c
+    r = {'model_type':'?','architectures':'?','architecture_family':'Unknown',
+         'pipeline_tag':'automatic-speech-recognition','hidden_size':0,'num_layers':0,'num_attention_heads':0,'vocab_size':0}
+    try:
+        p = hf_hub_download(model_id,"config.json",cache_dir="/tmp/hf_cfg")
+        with open(p) as f: cfg = json.load(f)
+        r['model_type'] = cfg.get('model_type','?')
+        r['architectures'] = ', '.join(cfg.get('architectures',['?']))
+        r['hidden_size'] = cfg.get('hidden_size',cfg.get('d_model',0))
+        r['num_layers'] = cfg.get('num_hidden_layers',cfg.get('num_layers',cfg.get('encoder_layers',0)))
+        r['num_attention_heads'] = cfg.get('num_attention_heads',cfg.get('num_heads',0))
+        r['vocab_size'] = cfg.get('vocab_size',0)
+
+        al = r['architectures'].lower(); ml = r['model_type'].lower(); il = model_id.lower()
+        am = {'whisper':'Whisper','wav2vec2':'Wav2Vec2','wavlm':'WavLM','hubert':'HuBERT',
+              'qwen':'Qwen-ASR','canary':'Canary','parakeet':'Parakeet','sensevoice':'SenseVoice',
+              'seamless':'SeamlessM4T','speecht5':'SpeechT5','mms':'MMS','ovis':'Ovis-ASR',
+              'step':'Step-Audio','kyutai':'Kyutai','spark':'Spark-ASR','granite':'Granite Speech',
+              'phi':'Phi-Multimodal','speechgpt':'SpeechGPT','minicpm':'MiniCPM-o',
+              'funasr':'FunASR','espnet':'ESPnet','nemo':'NeMo','reazon':'ReazonSpeech'}
+        for k,v in am.items():
+            if k in al or k in ml or k in il: r['architecture_family'] = v; break
+        cache_set(ck, r, "cfg")
+    except: pass
+    return r
+
+def load_tokenizer(model_id):
+    ck = f"tok_{model_id}"
+    c = cache_get(ck, "tok")
+    if c: return c
+    t = '?'
+    try:
+        p = hf_hub_download(model_id,"tokenizer_config.json",cache_dir="/tmp/hf_cfg")
+        with open(p) as f: cfg = json.load(f)
+        tc = cfg.get('tokenizer_class','')
+        tm = {'WhisperTokenizer':'Whisper','Qwen2Tokenizer':'Qwen BPE','Wav2Vec2CTCTokenizer':'CTC',
+              'Speech2TextTokenizer':'Speech2Text','SeamlessM4TTokenizer':'SeamlessM4T',
+              'LlamaTokenizer':'Llama BPE','BertTokenizer':'WordPiece','SentencePieceTokenizer':'SentencePiece',
+              'CanaryTokenizer':'Canary','ParakeetTokenizer':'Parakeet','SenseVoiceTokenizer':'SenseVoice'}
+        for k,v in tm.items():
+            if k in tc: t = v; break
+        if t=='?':
+            if tc: t = tc.replace('Tokenizer','')
+            elif cfg.get('tokenizer_type'): t = cfg['tokenizer_type']
+        cache_set(ck, t, "tok")
+    except: pass
+    return t
+
+def load_weights(model_id):
+    ck = f"w_{model_id}"
+    c = cache_get(ck, "w")
+    if c: return c
+    r = {'sz':0,'gb':0,'str':'?'}
+    for idx in ["model.safetensors.index.json","pytorch_model.bin.index.json"]:
+        try:
+            p = hf_hub_download(model_id,idx,cache_dir="/tmp/hf_idx")
+            with open(p) as f: d = json.load(f)
+            b = d.get('metadata',{}).get('total_size',0)
+            if b: r['sz']=b; r['gb']=round(b/(1024**3),2); r['str']=f"{b/(1024**3):.1f} GB"; break
+        except: pass
+    if r['sz']==0:
+        try:
+            api = HfApi()
+            fi = api.model_info(repo_id=model_id,files_metadata=True)
+            if fi.siblings:
+                for f in fi.siblings:
+                    fn = getattr(f,'rfilename','')
+                    if any(fn.endswith(e) for e in ('.safetensors','.bin','.pt','.ckpt','.pth')):
+                        if getattr(f,'size',None): r['sz'] += f.size
+            if r['sz']>0: r['gb']=round(r['sz']/(1024**3),2); r['str']=f"{r['sz']/(1024**3):.1f} GB"
+        except: pass
+    cache_set(ck, r, "w")
+    return r
+
+def load_detailed(model_id):
+    ck = f"det_{model_id}"
+    c = cache_get(ck, "det", CACHE_TTL_README)
+    if c: return c
+    try: files = list_repo_files(model_id); fl = [f.lower() for f in files]
+    except: files = []; fl = []
+    rc = ""
+    try:
+        p = hf_hub_download(model_id,"README.md",cache_dir="/tmp/hf_rm")
+        with open(p,'r',encoding='utf-8') as f: rc = f.read()
+    except: pass
+
+    rm = {'languages':[],'ja_support':False,'datasets':'','license':'','base_model':'','tags':'','metrics':'','library_name':'','inference':True}
+    match = re.search(r'^---\s*\n(.*?)\n---', rc, re.DOTALL)
+    if match:
+        try:
+            meta = yaml.safe_load(match.group(1))
+            if isinstance(meta,dict):
+                lang = meta.get('language',meta.get('languages',[]))
+                if isinstance(lang,list): rm['languages']=lang[:15]; rm['ja_support']=any(l in ['ja','jp','jpn','japanese'] for l in lang)
+                elif isinstance(lang,str): rm['languages']=[lang]; rm['ja_support']='ja' in lang.lower()
+                ds = meta.get('datasets',meta.get('dataset',[]))
+                if isinstance(ds,list): rm['datasets']=', '.join(str(d) for d in ds[:5])
+                elif isinstance(ds,str): rm['datasets']=ds[:200]
+                for fld in ['license','base_model','library_name']:
+                    v = meta.get(fld)
+                    if v: rm[fld]=str(v)[:200]
+                for fld in ['tags','metrics']:
+                    v = meta.get(fld)
+                    if v:
+                        if isinstance(v,list): rm[fld]=', '.join(str(x) for x in v[:10])
+                        else: rm[fld]=str(v)[:200]
+        except: pass
+    if not rm['ja_support'] and re.search(r'japan|japanese|日本語', rc, re.IGNORECASE): rm['ja_support']=True
+
+    backs = set(); fws = set()
+    ml = model_id.lower()
+    bp = {'Transformers':['transformers','pipeline(','AutoModel'],'FunASR':['funasr','paraformer'],
+          'ESPnet':['espnet','reazon'],'NeMo':['nemo','canary'],'Whisper.cpp':['whisper.cpp','ggml'],
+          'MLX':['mlx'],'CTranslate2':['ctranslate2','faster'],'OpenVINO':['openvino'],'ONNX Runtime':['onnxruntime']}
+    for b, ps in bp.items():
+        if any(p in ml for p in ps): backs.add(b)
+    if files:
+        if any(f.endswith('.gguf') for f in files): backs.add('Whisper.cpp')
+        if any(f.endswith('.onnx') for f in files): backs.add('ONNX Runtime')
+    if rc:
+        rl = rc.lower()
+        for b, ps in bp.items():
+            if any(p in rl for p in ps): backs.add(b)
+        if 'pipeline(' in rl: fws.add('pipeline()')
+        if 'AutoModel' in rl: fws.add('AutoModel')
+        if 'vllm' in rl: fws.add('vLLM')
+        if 'gradio' in rl: fws.add('Gradio')
+    if not backs and any(f.endswith('.py') for f in (files or [])): backs.add('Transformers')
+    pb = list(backs)[0] if backs else 'Unknown'
+    pf = list(fws)[0] if fws else 'Unknown'
+
+    deps = set(); dfd = {'req':False,'env':False,'setup':False,'pp':False}
+    if fl:
+        if 'requirements.txt' in fl:
+            dfd['req']=True
+            try:
+                p = hf_hub_download(model_id,"requirements.txt",cache_dir="/tmp/hf_dp")
+                with open(p) as f:
+                    for l in f:
+                        l=l.strip()
+                        if l and not l.startswith('#'):
+                            pk = re.split(r'[=><~!\[\s]',l)[0].strip().lower()
+                            if pk and len(pk)>1: deps.add(pk)
+            except: pass
+    if rc:
+        for m in re.findall(r'pip\s+install\s+([^\n]+)', rc.lower()):
+            for pk in re.findall(r'([a-zA-Z0-9_-]+)', m):
+                if len(pk)>2 and pk not in ['pip','install','upgrade','user']: deps.add(pk)
+    ap = {'transformers','torch','torchaudio','accelerate','funasr','espnet','whisper','faster_whisper','ctranslate2','mlx','onnxruntime','openvino','soundfile','librosa','datasets','huggingface_hub','bitsandbytes','flash_attn','sentencepiece'}
+    kp = [d for d in deps if d in ap or any(p in d for p in ap)]
+    ds = ', '.join(kp) if kp else (', '.join(sorted(list(deps))[:8]) if deps else 'Не найдены')
+
+    dr = {'metrics_found':[],'capabilities':[],'license_type':'Unknown','wer':None,'cer':None,'rtf':None,'datasets_used':[],'supported_features':{}}
+    if rc:
+        cl = rc.lower()
+        for pat,key in [(r'WER[:\s]*(\d+\.?\d*)\s*%','wer'),(r'CER[:\s]*(\d+\.?\d*)\s*%','cer')]:
+            m = re.search(pat, rc, re.IGNORECASE)
+            if m: dr[key]=f"{m.group(1)}%"; dr['metrics_found'].append(key.upper())
+        m = re.search(r'RTF[:\s]*(\d+\.?\d*)', rc, re.IGNORECASE)
+        if m: dr['rtf']=m.group(1); dr['metrics_found'].append('RTF')
+        for ds_name in ['LibriSpeech','Common Voice','ReazonSpeech','JSUT','JVS','TED-LIUM','Fleurs','GigaSpeech']:
+            if re.search(r'\b'+re.escape(ds_name)+r'\b', rc, re.IGNORECASE): dr['datasets_used'].append(ds_name)
+        feats = {'streaming':['streaming','stream','real-time'],'timestamp':['timestamp','time stamp'],
+                 'word_timestamp':['word timestamp','word-level'],'diarization':['diarization'],
+                 'translation':['translation','translate'],'multilingual':['multilingual'],
+                 'language_detection':['language detection'],'hotwords':['hotword'],
+                 'speaker_id':['speaker id'],'emotion':['emotion'],'punctuation':['punctuation'],
+                 'noise_suppression':['noise suppression'],'vad':['vad'],'beam_search':['beam search']}
+        for feat, pats in feats.items():
+            if any(p in cl for p in pats):
+                dr['supported_features'][feat]=True
+                dr['capabilities'].append(feat.replace('_',' ').title())
+        if any(p in cl for p in ['mit','apache','bsd','cc0','public domain']): dr['license_type']='Commercial ✅'
+        elif any(p in cl for p in ['cc-by-nc','research only','non-commercial']): dr['license_type']='Research Only ⚠️'
+        elif any(p in cl for p in ['proprietary','restricted']): dr['license_type']='Restricted 🚫'
+
+    detailed = {
+        "num_files":len(fl),"languages":rm['languages'],"ja_support":rm['ja_support'],
+        "license":rm['license'],"license_type":dr['license_type'],
+        "datasets":rm['datasets'],"datasets_used":dr['datasets_used'],
+        "tags":rm['tags'],"base_model":rm['base_model'],"metrics":rm['metrics'],
+        "metrics_found":dr['metrics_found'],"wer":dr['wer'],"cer":dr['cer'],"rtf":dr['rtf'],
+        "backends":sorted(list(backs)),"backends_str":', '.join(sorted(list(backs))) if backs else 'Unknown',
+        "frameworks":sorted(list(fws)),"frameworks_str":', '.join(sorted(list(fws))) if fws else 'Unknown',
+        "primary_backend":pb,"primary_framework":pf,
+        "dependencies":sorted(list(deps)),"dep_str":ds,"dep_count":len(deps),
+        "has_requirements":dfd['req'],"has_environment":dfd['env'],"has_setup":dfd['setup'],"has_pyproject":dfd['pp'],
+        "capabilities":dr['capabilities'],"supported_features":dr['supported_features'],
+        "has_config":'config.json' in fl,"has_processor":'processor_config.json' in fl or 'preprocessor_config.json' in fl,
+        "has_tokenizer":'tokenizer_config.json' in fl,"has_custom_modeling":any('modeling_' in f and f.endswith('.py') for f in fl),
+        "inference_enabled":rm['inference'],"library_name":rm['library_name'],
+    }
+    cache_set(ck, detailed, "det")
+    return detailed
+
+def recalc(info, sz_bytes):
+    fmts = info.get('formats_list',[])
+    if sz_bytes>0:
+        gb = sz_bytes/(1024**3)
+        info['size_gb']=round(gb,2); info['size_str']=f"{gb:.2f} GB"
+        bpp = 2 if 'FP16' in fmts else 1 if 'INT8' in fmts else 0.5 if 'INT4' in fmts else 4
+        p = sz_bytes/bpp
+        if p>1e9: info['estimated_params']=f"{p/1e9:.1f}B"
+        elif p>1e6: info['estimated_params']=f"{p/1e6:.0f}M"
+        if 'B' in info['estimated_params']:
+            pn=float(info['estimated_params'].replace('B',''))
+            if pn<0.5: info['size_category']='Tiny'
+            elif pn<1: info['size_category']='Small'
+            elif pn<3: info['size_category']='Base'
+            elif pn<7: info['size_category']='Medium'
+            elif pn<13: info['size_category']='Large'
+            else: info['size_category']='Huge'
+        if 'INT4' in fmts: vg,vd=gb*0.8,"INT4/Q4"
+        elif 'INT8' in fmts: vg,vd=gb*1.5,"INT8"
+        elif 'FP16' in fmts: vg,vd=gb*2.5,"FP16"
+        elif 'GGUF' in fmts: vg,vd=gb*1.2,"GGUF"
+        else: vg,vd=gb*3.5,"FP32"
+        info['vram']=f"≈{vg:.1f} GB"; info['vram_gb']=round(vg,1); info['vram_detail']=vd
+        info['can_run_on_colab']=vg<=14
+
+# ============================================================
+# СКАНИРОВАНИЕ
+# ============================================================
+api = HfApi()
+hf_models = []
+
+SCAN_KEY = "hf_v39_1"
+cached = cache_get(SCAN_KEY, "sc", CACHE_TTL_SCAN)
+if cached:
+    hf_models = cached
+else:
+    try:
+        queries = [
+            {"filter":["automatic-speech-recognition","ja"]},
+            {"filter":["automatic-speech-recognition","japanese"]},
+            {"search":"whisper japanese"},{"search":"qwen asr japanese"},
+            {"search":"canary asr japanese"},{"search":"sensevoice japanese"},
+            {"search":"reazon speech"},{"search":"wav2vec2 japanese"},
+        ]
+        raw = {}
+        for q in queries:
+            try:
+                for m in api.list_models(**q, sort="last_modified", limit=30):
+                    if m.id not in raw: raw[m.id]=m
+            except: pass
+        for vid in VERIFIED_IDS:
+            if vid not in raw:
+                try: raw[vid]=api.model_info(vid)
+                except: pass
+        for bm in raw.values():
+            mi = quick_detect(bm.id)
+            if hasattr(bm,'downloads'): mi['dl']=bm.downloads or 0
+            if hasattr(bm,'likes'): mi['likes']=bm.likes or 0
+            rd = getattr(bm,"last_modified",None)
+            if rd:
+                if isinstance(rd,str):
+                    try: dt=datetime.fromisoformat(rd.replace("Z","+00:00"))
+                    except: dt=datetime(2000,1,1)
+                else: dt=rd
+                if dt.tzinfo: dt=dt.replace(tzinfo=None)
+                mi['date_obj']=dt; mi['date_str']=dt.strftime("%Y-%m-%d")
+            hf_models.append(mi)
+        cache_set(SCAN_KEY, hf_models, "sc")
+    except Exception as e:
+        print(f"❌ Ошибка сканирования: {e}")
+
+# ============================================================
+# ТЁМНЫЙ КОМПАКТНЫЙ ДИЗАЙН + МУЛЬТИ-ВЫБОР (ПОЛНАЯ КАРТОЧКА)
+# ============================================================
+dark_css = """<style>
+body { background:#0f172a; }
+.tbl-wrap { max-width:100%; margin:8px 0; border:1px solid #334155; border-radius:10px; overflow-x:auto; max-height:550px; overflow-y:auto; background:#0f172a; }
+.mt { width:100%; border-collapse:collapse; font-family:'Segoe UI',system-ui,sans-serif; font-size:10px; background:#0f172a; color:#e2e8f0; }
+.mt th { padding:7px 5px; text-align:left; background:#1e293b; color:#94a3b8; font-size:9px; position:sticky; top:0; z-index:10; white-space:nowrap; border-bottom:1px solid #334155; font-weight:600; text-transform:uppercase; letter-spacing:.3px; }
+.mt td { padding:4px 5px; border-bottom:1px solid #1e293b; font-size:10px; white-space:nowrap; }
+.mt tr:hover { background:#1e293b; cursor:pointer; }
+.mt tr.sel { background:#1e40af !important; color:#fff !important; }
+.mt tr.queued { background:#064e3b !important; border-left: 3px solid #22c55e; }
+.cn { font-weight:600; max-width:180px; word-break:break-all; font-size:10px; white-space:normal; color:#f1f5f9; }
+.badge { padding:1px 5px; border-radius:3px; font-size:8px; font-weight:600; white-space:nowrap; display:inline-block; }
+.b-ja { background:#052e16; color:#4ade80; border:1px solid #166534; }
+.b-no { background:#450a0a; color:#fca5a5; border:1px solid #991b1b; }
+.b-vram { background:#1e1b4b; color:#a5b4fc; border:1px solid #3730a3; }
+.b-arch { background:#3b0764; color:#d8b4fe; border:1px solid #7c3aed; }
+.b-ok { background:#052e16; color:#4ade80; border:1px solid #166534; }
+.b-warn { background:#450a0a; color:#fca5a5; border:1px solid #991b1b; }
+.b-size { background:#1a2e05; color:#a3e635; border:1px solid #4d7c0f; }
+.b-back { background:#172554; color:#93c5fd; border:1px solid #2563eb; }
+.b-info { background:#0c1929; color:#7dd3fc; border:1px solid #0369a1; }
+.loading { color:#60a5fa; font-style:italic; }
+.queue-box { background:#0f172a; border:1px solid #22c55e; border-radius:8px; padding:10px; margin-top:10px; color:#e2e8f0; font-size:11px; }
+</style>"""
+
+SORT_LABELS = {
+    'date_desc': '📅 Дата (новые)',
+    'date_size': '📅+📦 Дата + Размер',
+    'date_dl': '📅+📥 Дата + Скачивания',
+    'downloads': '📥 Скачивания',
+    'size': '📦 Размер',
+    'likes': '⭐ Лайки',
+    'vram': '🧠 VRAM',
+    'arch': '🏗️ Архитектура',
+    'ja': '🇯🇵 Japanese',
+}
+
+search_box = widgets.Text(placeholder='🔍 Фильтр...', layout=widgets.Layout(width='40%'))
+sort_dropdown = widgets.Dropdown(
+    options=[
+        ('📅 Дата (новые)', 'date_desc'),
+        ('📅+📦 Дата + Размер', 'date_size'),
+        ('📅+📥 Дата + Скачивания', 'date_dl'),
+        ('📥 Скачивания', 'downloads'),
+        ('📦 Размер', 'size'),
+        ('⭐ Лайки', 'likes'),
+        ('🧠 VRAM', 'vram'),
+        ('🏗️ Архитектура', 'arch'),
+        ('🇯🇵 Japanese', 'ja'),
+    ],
+    value='date_desc', layout=widgets.Layout(width='170px'))
+
+ja_chk = widgets.Checkbox(value=False, description='🇯🇵 JA', layout=widgets.Layout(width='90px'))
+colab_chk = widgets.Checkbox(value=True, description='💚 Colab', layout=widgets.Layout(width='100px'))
+
+table_out = widgets.Output(layout=widgets.Layout(width='100%'))
+meta_out = widgets.Output(layout=widgets.Layout(width='100%'))
+queue_out = widgets.Output(layout=widgets.Layout(width='100%'))
+
+filtered = []
+sel_id = None
+page = 0
+PS = 10
+
+def upd_queue():
+    with queue_out:
+        clear_output(wait=True)
+        if not selected_models_ids:
+            display(HTML("<div class='queue-box' style='border-color:#334155;color:#94a3b8;'>📋 Очередь пуста. Нажмите ☑️ в таблице или кнопку в карточке, чтобы добавить модели.</div>"))
+            return
+
+        items = []
+        for mid in list(selected_models_ids):
+            m = next((x for x in hf_models if x['id']==mid), None)
+            if m:
+                items.append(f"<div style='display:flex;justify-content:space-between;align-items:center;padding:4px 0;border-bottom:1px solid #1e293b;'>"+
+                             f"<span style='color:#e2e8f0;'>🔹 {m['id']}</span>"+
+                             f"<span class='badge b-size'>{m['size_str']}</span> "+
+                             f"<span class='badge b-vram'>{m['vram']}</span></div>")
+
+        html = f"<div class='queue-box'><div style='font-weight:600;margin-bottom:6px;color:#22c55e;'>📋 Выбрано моделей: {len(selected_models_ids)}</div>" + "".join(items) + "</div>"
+        display(HTML(html))
+
+def upd_table():
+    global page
+    s = page*PS; pd_data = filtered[s:s+PS]
+    with table_out:
+        clear_output(wait=True)
+        if not filtered:
+            display(HTML("<div style='padding:20px;text-align:center;color:#94a3b8;background:#0f172a;'>🔍 Нет результатов</div>"))
+            return
+        h = f"""<div class='tbl-wrap'><table class='mt'>
+        <thead><tr><th style='width:30px;'>☑️</th><th>Модель</th><th>Архитектура</th><th>Backend</th><th>Размер</th><th>Парам.</th><th>VRAM</th><th>Токен.</th><th>JA</th><th>Colab</th><th>📥</th><th>📅</th></tr></thead><tbody>"""
+        for m in pd_data:
+            is_queued = m['id'] in selected_models_ids
+            row_class = " class='queued'" if is_queued else (" class='sel'" if m['id']==sel_id else "")
+            eid = m['id'].replace("'","\\'").replace('"','&quot;')
+            ja_b = '<span class="badge b-ja">JA</span>' if m.get('ja_support') else '<span class="badge b-no">—</span>'
+            cb = '<span class="badge b-ok">✓</span>' if m.get('can_run_on_colab') else '<span class="badge b-warn">!</span>'
+            ld = ' ✓' if m.get('_loaded') else ''
+
+            chk = f"<input type='checkbox' {'checked' if is_queued else ''} onclick='event.stopPropagation(); google.colab.kernel.invokeFunction(\"toggle_model\", [\"{eid}\"], {{}})' style='cursor:pointer;accent-color:#22c555;'>"
+
+            h += f"<tr{row_class} onclick='google.colab.kernel.invokeFunction(\"sel\",[\"{eid}\"],{{}})'>"
+            h += f"<td style='text-align:center;'>{chk}</td>"
+            h += f"<td class='cn'>{m['id']}{ld}</td>"
+            h += f"<td><span class='badge b-arch'>{m.get('architecture_family','?')}</span></td>"
+            h += f"<td><span class='badge b-back'>{m.get('primary_backend','?')}</span></td>"
+            h += f"<td>{m['size_str']}</td>"
+            h += f"<td><span class='badge b-size'>{m.get('estimated_params','?')}</span></td>"
+            h += f"<td><span class='badge b-vram'>{m.get('vram','?')}</span></td>"
+            h += f"<td><span class='badge b-info'>{m.get('tokenizer','?')}</span></td>"
+            h += f"<td>{ja_b}</td><td>{cb}</td>"
+            h += f"<td>{m.get('dl',0):,}</td>"
+            h += f"<td style='font-size:9px;color:#94a3b8;'>{m.get('date_str','?')}</td></tr>"
+        h += "</tbody></table></div>"
+        display(HTML(dark_css+h))
+
+def toggle_model(mid):
+    if mid in selected_models_ids:
+        selected_models_ids.remove(mid)
+    else:
+        selected_models_ids.add(mid)
+    upd_table()
+    upd_queue()
+    if sel_id == mid:
+        select_model(mid)
+
+def do_filter(change=None):
+    global filtered, page
+    q = search_box.value.lower()
+    filtered = [m for m in hf_models if q in f"{m['id']} {m.get('architecture_family','')} {m.get('primary_backend','')}".lower()]
+    if ja_chk.value: filtered = [m for m in filtered if m.get('ja_support')]
+    if colab_chk.value: filtered = [m for m in filtered if m.get('can_run_on_colab',True)]
+
+    st = sort_dropdown.value
+
+    if st == 'date_desc':
+        filtered.sort(key=lambda x: x['date_obj'], reverse=True)
+    elif st == 'date_size':
+        filtered.sort(key=lambda x: (x['date_obj'].replace(day=1), -x['size_gb']), reverse=True)
+    elif st == 'date_dl':
+        filtered.sort(key=lambda x: (x['date_obj'].replace(day=1), -x['dl']), reverse=True)
+    elif st == 'downloads':
+        filtered.sort(key=lambda x: x['dl'], reverse=True)
+    elif st == 'size':
+        filtered.sort(key=lambda x: x['size_gb'], reverse=True)
+    elif st == 'likes':
+        filtered.sort(key=lambda x: x.get('likes', 0), reverse=True)
+    elif st == 'vram':
+        filtered.sort(key=lambda x: x.get('vram_gb', 0))
+    elif st == 'arch':
+        filtered.sort(key=lambda x: x.get('architecture_family', ''))
+    elif st == 'ja':
+        filtered.sort(key=lambda x: (x.get('ja_support', False), x['dl']), reverse=True)
+
+    page = 0
+    upd_table()
+
+def select_model(mid):
+    global sel_id
+    sel_id = mid
+    mi = next((x for x in hf_models if x['id']==mid),None)
+    if not mi: return
+
+    with meta_out:
+        clear_output(wait=True)
+        display(HTML(f"""
+        <div style='background:#0f172a;border:1px solid #334155;border-left:5px solid #3b82f6;padding:18px;margin-top:8px;border-radius:10px;font-family:system-ui;color:#e2e8f0;box-shadow:0 4px 12px rgba(0,0,0,.35);'>
+        <h3 style='margin:0 0 12px;color:#f8fafc;font-size:16px;'>🎯 {mid}</h3>
+        <div style='display:grid;grid-template-columns:1fr 1fr;gap:10px;font-size:12px;line-height:1.6;'>
+        <div><b style="color:#93c5fd;">📦</b> {mi['size_str']} &nbsp; <b style="color:#93c5fd;">💾</b> {mi['vram']}<br><b style="color:#93c5fd;">🧠</b> ~{mi.get('estimated_params','?')} &nbsp; <span class="badge b-size">{mi.get('size_category','?')}</span></div>
+        <div><b style="color:#c4b5fd;">🏗️</b> <span class="badge b-arch">{mi.get('architecture_family','?')}</span> &nbsp; <b style="color:#c4b5fd;">⚙️</b> <span class="badge b-back">{mi.get('primary_backend','?')}</span><br><b style="color:#c4b5fd;">🔤</b> <span class="badge b-info">{mi.get('tokenizer','?')}</span> &nbsp; <b style="color:#c4b5fd;">📥</b> {mi.get('dl',0):,}</div>
+        </div>
+        <div style='margin-top:12px;padding:10px;background:#111827;border:1px solid #374151;border-radius:6px;text-align:center;'>
+        <span class='loading'>⏳ Загружаю config.json + tokenizer + README...</span>
+        </div></div>"""))
+
+        cfg = load_config(mid); mi.update(cfg); mi['_config']=True
+        tok = load_tokenizer(mid); mi['tokenizer']=tok; mi['_tok']=True
+        w = load_weights(mid)
+        if w['sz']>0: recalc(mi, w['sz'])
+        det = load_detailed(mid); mi.update(det); mi['_loaded']=True
+
+        show_card(mid, mi)
+    upd_table()
+
+def show_card(mid, mi):
+    with meta_out:
+        clear_output(wait=True)
+        ja_s = "✅" if mi.get('ja_support') else "❌"
+        cb_s = "✅ Да" if mi.get('can_run_on_colab') else "⚠️ Может не хватить VRAM"
+
+        mh = ""
+        if mi.get('wer'): mh += f"WER:{mi['wer']} "
+        if mi.get('cer'): mh += f"CER:{mi['cer']} "
+        if mi.get('rtf'): mh += f"RTF:{mi['rtf']}"
+        if not mh: mh = "—"
+
+        caps = mi.get('capabilities',[])
+        ch = ' '.join([f'<span class="badge b-ok" style="font-size:9px;">{c}</span>' for c in caps]) if caps else '—'
+
+        df = []
+        if mi.get('has_requirements'): df.append('requirements.txt')
+        if mi.get('has_setup'): df.append('setup.py')
+        if mi.get('has_pyproject'): df.append('pyproject.toml')
+        dfs = ', '.join(df) if df else '—'
+
+        dsu = mi.get('datasets_used',[])
+        dss = ', '.join(dsu) if dsu else (mi.get('datasets','—'))
+
+        is_queued = mid in selected_models_ids
+        btn_color = "#22c55e" if is_queued else "#3b82f6"
+        btn_text = "✅ В очереди (нажмите для удаления)" if is_queued else "➕ Добавить в очередь бенчмарка"
+        queued_badge = f'<span style="font-size:10px;background:#14532d;color:#4ade80;padding:2px 8px;border-radius:999px;margin-left:4px;">✓ В очереди</span>' if is_queued else ''
+
+        card = f"""<div style='background:#0f172a;border:1px solid #334155;border-left:5px solid #22c55e;padding:18px;margin-top:8px;border-radius:10px;font-family:system-ui;color:#e2e8f0;box-shadow:0 4px 12px rgba(0,0,0,.35);'>
+        <h3 style='margin:0 0 12px;color:#f8fafc;font-size:16px;'>🎯 {mid} <span style="font-size:10px;background:#14532d;color:#4ade80;padding:2px 8px;border-radius:999px;margin-left:4px;">✓ Загружено</span>{queued_badge}</h3>
+        <div style='display:grid;grid-template-columns:1fr 1fr;gap:10px;font-size:12px;line-height:1.6;'>
+        <div>
+        <b style="color:#93c5fd;">📦 Размер</b> {mi['size_str']}<br>
+        <b style="color:#93c5fd;">💾 VRAM</b> {mi['vram']} <span style="color:#64748b;font-size:10px;">({mi.get('vram_detail','')})</span><br>
+        <b style="color:#93c5fd;">🧠 Параметры</b> ~{mi.get('estimated_params','?')}<br>
+        <b style="color:#93c5fd;">📏 Категория</b> <span class="badge b-size">{mi.get('size_category','?')}</span><br>
+        <b style="color:#93c5fd;">📁 Файлов</b> {mi.get('num_files','?')}
+        </div>
+        <div>
+        <b style="color:#c4b5fd;">🏗️ Архитектура</b> <span class="badge b-arch">{mi.get('architecture_family','?')}</span><br>
+        <b style="color:#c4b5fd;">📋 Тип</b> {mi.get('model_type','?')}<br>
+        <b style="color:#c4b5fd;">📐 Hidden/Layers</b> {mi.get('hidden_size',0)}/{mi.get('num_layers',0)}<br>
+        <b style="color:#c4b5fd;">🔤 Токенизатор</b> <span class="badge b-info">{mi.get('tokenizer','?')}</span><br>
+        <b style="color:#c4b5fd;">📥 Скачиваний</b> {mi.get('dl',0):,}
+        </div></div>
+        <div style='display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:10px;'>
+        <div style="background:#172554;border:1px solid #2563eb;padding:8px 10px;border-radius:6px;">
+        <b style="color:#60a5fa;">⚙️ Backend</b><br><span style="font-size:11px;">{mi.get('backends_str','?')}</span></div>
+        <div style="background:#3b0764;border:1px solid #a855f7;padding:8px 10px;border-radius:6px;">
+        <b style="color:#d8b4fe;">🔧 Framework</b><br><span style="font-size:11px;">{mi.get('frameworks_str','?')}</span></div>
+        </div>
+        <div style="background:#052e16;border:1px solid #22c55e;padding:8px 10px;border-radius:6px;margin-top:10px;">
+        <b style="color:#4ade80;">📦 Зависимости</b> <span style="font-size:11px;">{mi.get('dep_str','—')}</span><br>
+        <b style="color:#86efac;font-size:10px;">📋 Файлы</b> <span style="font-size:10px;color:#94a3b8;">{dfs}</span></div>
+        <div style="background:#3f0d0d;border:1px solid #ef4444;padding:8px 10px;border-radius:6px;margin-top:10px;">
+        <b style="color:#fca5a5;">📊 Метрики</b><br><span style="font-size:11px;">{mh}</span></div>
+        <div style="margin-top:10px;">
+        <b style="color:#fbbf24;">🔧 Возможности</b><br><span style="font-size:10px;">{ch}</span></div>
+        <div style="padding:8px 10px;background:#111827;border:1px solid #374151;border-radius:6px;margin-top:10px;line-height:1.6;font-size:11px;">
+        <b>🇯🇵 Japanese</b> {ja_s} &nbsp;|&nbsp; <b>💚 Colab</b> {cb_s}<br>
+        <b>📜 Лицензия</b> <span class="badge b-ok" style="font-size:10px;">{mi.get('license_type','?')}</span> ({mi.get('license','?')})<br>
+        <b>📊 Датасеты</b> {dss}<br>
+        <b>📅 Обновлен</b> {mi.get('date_str','?')}</div>
+        <div style="padding:8px 10px;background:#020617;border:1px solid #334155;border-radius:6px;margin-top:10px;font-size:10px;color:#cbd5e1;">
+        <b style="color:#f8fafc;">📋 Файлы</b><br>
+        config.json:{'✅' if mi.get('has_config') else '❌'} | processor:{'✅' if mi.get('has_processor') else '❌'} | tokenizer:{'✅' if mi.get('has_tokenizer') else '❌'} | custom:{'✅' if mi.get('has_custom_modeling') else '❌'}</div>
+        {f'<div style="margin-top:8px;color:#94a3b8;font-size:10px;border-top:1px solid #334155;padding-top:8px;">📍 Базовая модель <span style="color:#e2e8f0;">{mi.get("base_model","")}</span></div>' if mi.get('base_model') else ''}
+        <div style='margin-top:12px;text-align:center;'>
+        <button onclick='google.colab.kernel.invokeFunction("toggle_model", ["{mid}"], {{}})' style='background:{btn_color};color:white;border:none;padding:8px 16px;border-radius:6px;cursor:pointer;font-weight:600;font-size:12px;'>{btn_text}</button>
+        </div>
+        </div>"""
+        display(HTML(card))
+
+def save_queue(b):
+    if not selected_models_ids:
+        with queue_out:
+            clear_output(wait=True)
+            display(HTML("<div class='queue-box' style='border-color:#ef4444;color:#fca5a5;'>⚠️ Сначала выберите хотя бы одну модель!</div>"))
+        return
+
+    models_to_save = []
+    for mid in selected_models_ids:
+        mi = next((x for x in hf_models if x['id']==mid), None)
+        if mi:
+            models_to_save.append({
+                "id": mid,
+                "architecture_family": mi.get('architecture_family', 'Unknown'),
+                "primary_backend": mi.get('primary_backend', 'Unknown'),
+                "model_type": mi.get('model_type', '?'),
+                "formats_list": mi.get('formats_list', []),
+                "tokenizer": mi.get('tokenizer', '?'),
+                "size_gb": mi.get('size_gb', 0),
+                "vram_gb": mi.get('vram_gb', 0),
+                "ja_support": mi.get('ja_support', False),
+            })
+
+    with open(SELECTED_MODELS_FILE,'w') as f:
+        json.dump(models_to_save, f, indent=2)
+
+    with queue_out:
+        clear_output(wait=True)
+        display(HTML(f"""<div class='queue-box' style='border-color:#22c55e;background:#052e16;'>
+        <div style='color:#4ade80;font-weight:600;font-size:14px;'>✅ Успешно сохранено!</div>
+        <div style='color:#86efac;margin-top:4px;'>{len(models_to_save)} моделей записаны в <code>{SELECTED_MODELS_FILE}</code></div>
+        <div style='color:#86efac;margin-top:4px;'>Теперь переходите к <b>Ячейке 2</b> и запускайте бенчмарк.</div>
+        </div>"""))
+
+colab_output.register_callback('sel', select_model)
+colab_output.register_callback('toggle_model', toggle_model)
+
+search_box.observe(do_filter,'value')
+sort_dropdown.observe(do_filter,'value')
+ja_chk.observe(do_filter,'value')
+colab_chk.observe(do_filter,'value')
+
+def prev(b): global page; page=max(0,page-1); upd_table()
+def next_p(b): global page; mp=max(0,(len(filtered)-1)//PS); page=min(mp,page+1); upd_table()
+
+bp = widgets.Button(description='◀', layout=widgets.Layout(width='40px'))
+bn = widgets.Button(description='▶', layout=widgets.Layout(width='40px'))
+bp.on_click(prev); bn.on_click(next_p)
+
+save_btn = widgets.Button(description='💾 Сохранить выбранные', button_style='success', layout=widgets.Layout(width='200px'))
+save_btn.on_click(save_queue)
+
+def stats_btn(b):
+    with meta_out:
+        clear_output(wait=True)
+        t=len(hf_models); ld=sum(1 for m in hf_models if m.get('_loaded'))
+        ac={}
+        for m in hf_models:
+            f=m.get('architecture_family','?'); ac[f]=ac.get(f,0)+1
+        ast='<br>'.join([f'• {k}: {v}' for k,v in sorted(ac.items(),key=lambda x:x[1],reverse=True)[:8]])
+        display(HTML(f"""<div style='background:#0f172a;border:1px solid #334155;padding:15px;border-radius:10px;margin-top:8px;color:#e2e8f0;font-family:system-ui;box-shadow:0 4px 12px rgba(0,0,0,.35);'>
+        <h3 style='color:#f8fafc;'>📊 Статистика</h3>
+        <p>Всего: <b style="color:#60a5fa;">{t}</b> | Загружено: <b style="color:#4ade80;">{ld}</b></p>
+        <div style="background:#172554;border:1px solid #2563eb;padding:10px;border-radius:6px;">
+        <b style="color:#93c5fd;">🏗️ Архитектуры:</b><br><span style="font-size:11px;">{ast}</span></div></div>"""))
+
+bs = widgets.Button(description='📊', layout=widgets.Layout(width='40px'))
+bs.on_click(stats_btn)
+
+clear_output(wait=True)
+display(HTML("""<div style='background:linear-gradient(135deg,#0f172a,#1e293b);padding:16px;border-radius:10px;color:#f8fafc;margin-bottom:12px;text-align:center;border:1px solid #334155;box-shadow:0 4px 16px rgba(0,0,0,.4);'>
+<h1 style='margin:0;font-size:20px;'>⚡ ASR BENCHMARK v39.1 (Multi-Model)</h1>
+<p style='margin:4px 0 0;opacity:.7;font-size:12px;'>Выберите несколько моделей ☑️ → Нажмите "Сохранить" → Запустите Ячейку 2</p></div>"""))
+display(widgets.HBox([search_box,sort_dropdown,ja_chk,colab_chk]))
+display(widgets.HBox([bp,bn,bs,save_btn]))
+display(queue_out)
+display(table_out)
+display(meta_out)
+do_filter()
+upd_queue()
+
+with open('/tmp/hf_v39_1.pkl','wb') as f: pickle.dump(hf_models,f)
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+# ============================================================
+# ЯЧЕЙКА 2: v5.0 — UNIVERSAL ALL-FORMATS (FunASR + NeMo + ONNX + GGUF + Custom)
+# ============================================================
+
+print("📦 Установка базовых зависимостей...")
+!pip install -q git+https://github.com/huggingface/transformers.git accelerate soundfile librosa sentencepiece silero-vad numpy ffmpeg-python pandas torchaudio faster-whisper ctranslate2 optimum[onnxruntime] 2>&1 | tail -1
+
+import os, sys, glob, subprocess, torch, time, gc, numpy as np, soundfile as sf, librosa, math, re, csv, json
+from collections import defaultdict
+from enum import Enum
+from abc import ABC, abstractmethod
+from typing import Dict, Any, List, Tuple
+import logging
+import pandas as pd
+import torchaudio
+from transformers import StoppingCriteria, StoppingCriteriaList
+
+torch.manual_seed(42)
+logging.getLogger("transformers").setLevel(logging.ERROR)
+logging.getLogger("silero_vad").setLevel(logging.ERROR)
+logging.getLogger("faster_whisper").setLevel(logging.ERROR)
+
+# ============================================================
+# 🧹 ОЧИСТКА /tmp ПЕРЕД СТАРТОМ
+# ============================================================
+print("🧹 Очистка временных файлов...")
+for f in glob.glob("/tmp/*_s*.wav"):
+    try: os.remove(f)
+    except: pass
+print("✅ Готово.")
+
+# ============================================================
+# 📂 ДИРЕКТОРИИ
+# ============================================================
+try:
+    from google.colab import drive
+    if not os.path.exists('/content/drive/MyDrive'):
+        drive.mount("/content/drive", force_remount=True)
+    INPUT_DIR = "/content/drive/MyDrive/video_jav_input"
+    OUTPUT_DIR = "/content/drive/MyDrive/video_jav_output"
+except:
+    INPUT_DIR = "/content/video_input"
+    OUTPUT_DIR = "/content/video_output"
+
+os.makedirs(INPUT_DIR, exist_ok=True)
+os.makedirs(OUTPUT_DIR, exist_ok=True)
+
+# ============================================================
+# 🛡️ ПУЛЕНЕПРОБИВАЕМАЯ ПРОВЕРКА ПАКЕТОВ
+# ============================================================
+def check_package(pkg_spec):
+    pkg_name = pkg_spec.split('>=')[0].split('==')[0].split('<=')[0].split('<')[0].split('>')[0].split('[')[0].strip()
+    module_name = pkg_name.replace('-', '_')
+    try:
+        __import__(module_name, globals(), locals(), [], 0)
+        return True
+    except ImportError:
+        return False
+
+# ============================================================
+# 🧠 UNIVERSAL REGISTRY: ВСЕ ЗАГРУЗЧИКИ
+# ============================================================
+class BaseASRLoader(ABC):
+    @property
+    @abstractmethod
+    def required_packages(self) -> List[str]: pass
+    @abstractmethod
+    def load(self, model_id: str, device: str = "cuda") -> Tuple[Any, Any, Dict]: pass
+
+class WhisperLoader(BaseASRLoader):
+    @property
+    def required_packages(self): return ["transformers", "accelerate"]
+    def load(self, model_id: str, device: str = "cuda"):
+        from transformers import AutoProcessor, AutoModelForSpeechSeq2Seq, pipeline
+        processor = AutoProcessor.from_pretrained(model_id)
+        model = AutoModelForSpeechSeq2Seq.from_pretrained(model_id, torch_dtype=torch.float16, low_cpu_mem_usage=True, use_safetensors=True).to(device)
+        pipe = pipeline("automatic-speech-recognition", model=model, tokenizer=processor.tokenizer, feature_extractor=processor.feature_extractor, torch_dtype=torch.float16, device=device, return_timestamps=True)
+        return pipe, processor, {"language": "japanese", "task": "transcribe", "condition_on_previous_text": True}
+
+class FasterWhisperLoader(BaseASRLoader):
+    @property
+    def required_packages(self): return ["faster_whisper"]
+    def load(self, model_id: str, device: str = "cuda"):
+        from faster_whisper import WhisperModel
+        compute_type = "float16" if device == "cuda" else "int8"
+        device_fw = "cuda" if device == "cuda" else "cpu"
+        print(f"   ⚡ Загрузка через faster-whisper (CTranslate2, {compute_type})...")
+        model = WhisperModel(model_id, device=device_fw, compute_type=compute_type)
+        class DummyProcessor: pass
+        return model, DummyProcessor(), {"beam_size": 5, "language": "ja", "vad_filter": True}
+
+class QwenASRLoader(BaseASRLoader):
+    @property
+    def required_packages(self): return ["transformers", "accelerate", "sentencepiece"]
+    def load(self, model_id: str, device: str = "cuda"):
+        from transformers import AutoProcessor, AutoModelForMultimodalLM
+        processor = AutoProcessor.from_pretrained(model_id, trust_remote_code=True)
+        model = AutoModelForMultimodalLM.from_pretrained(model_id, torch_dtype=torch.bfloat16, device_map="auto", trust_remote_code=True).eval()
+        print("   ✅ Загружено через AutoModelForMultimodalLM")
+        return model, processor, {"max_new_tokens": 384, "do_sample": False, "repetition_penalty": 1.1}
+
+class CTCLoader(BaseASRLoader):
+    @property
+    def required_packages(self): return ["transformers", "accelerate"]
+    def load(self, model_id: str, device: str = "cuda"):
+        from transformers import AutoProcessor, AutoModelForCTC, pipeline
+        processor = AutoProcessor.from_pretrained(model_id)
+        model = AutoModelForCTC.from_pretrained(model_id, torch_dtype=torch.float16).to(device)
+        pipe = pipeline("automatic-speech-recognition", model=model, tokenizer=processor.tokenizer, feature_extractor=processor.feature_extractor, torch_dtype=torch.float16, device=device)
+        return pipe, processor, {"max_new_tokens": 256}
+
+# 🔥 НОВЫЙ: FUNASR (Paraformer, SenseVoice)
+class FunASRLoader(BaseASRLoader):
+    @property
+    def required_packages(self): return ["funasr", "modelscope"]
+    def load(self, model_id: str, device: str = "cuda"):
+        from funasr import AutoModel
+        print(f"   📦 Загрузка FunASR модели {model_id}...")
+        model = AutoModel(
+            model=model_id,
+            device=device,
+            disable_update=True,
+            disable_log=True
+        )
+        class DummyProcessor: pass
+        return model, DummyProcessor(), {"language": "ja", "batch_size_s": 300}
+
+# 🔥 НОВЫЙ: NEMO (Canary, Parakeet)
+class NeMoLoader(BaseASRLoader):
+    @property
+    def required_packages(self): return ["nemo_toolkit[asr]"]
+    def load(self, model_id: str, device: str = "cuda"):
+        import nemo.collections.asr as nemo_asr
+        print(f"   📦 Загрузка NeMo модели {model_id}...")
+        if model_id.endswith(".nemo"):
+            model = nemo_asr.models.EncDecMultiTaskModel.restore_from(model_id)
+        else:
+            model = nemo_asr.models.EncDecMultiTaskModel.from_pretrained(model_id)
+        model = model.to(device)
+        model.eval()
+        class DummyProcessor: pass
+        return model, DummyProcessor(), {}
+
+# 🔥 НОВЫЙ: ONNX (через optimum)
+class ONNXLoader(BaseASRLoader):
+    @property
+    def required_packages(self): return ["optimum", "onnxruntime"]
+    def load(self, model_id: str, device: str = "cuda"):
+        from optimum.onnxruntime import ORTModelForSpeechSeq2Seq
+        from transformers import AutoProcessor, pipeline
+        processor = AutoProcessor.from_pretrained(model_id)
+        providers = ["CUDAExecutionProvider", "CPUExecutionProvider"] if device == "cuda" else ["CPUExecutionProvider"]
+        model = ORTModelForSpeechSeq2Seq.from_pretrained(model_id, export=True, provider=providers)
+        pipe = pipeline("automatic-speech-recognition", model=model, tokenizer=processor.tokenizer, feature_extractor=processor.feature_extractor, device=0 if device == "cuda" else -1)
+        return pipe, processor, {"language": "japanese", "task": "transcribe"}
+
+# 🔥 НОВЫЙ: GGUF (через llama-cpp-python для Whisper)
+class GGUFLoader(BaseASRLoader):
+    @property
+    def required_packages(self): return ["llama-cpp-python"]
+    def load(self, model_id: str, device: str = "cuda"):
+        from huggingface_hub import hf_hub_download
+        from llama_cpp import Llama
+        import glob as gg
+
+        # Находим GGUF файл в репозитории
+        files = []
+        try:
+            from huggingface_hub import list_repo_files
+            files = [f for f in list_repo_files(model_id) if f.endswith('.gguf')]
+        except:
+            pass
+
+        if not files:
+            raise ValueError(f"Не найдены .gguf файлы в {model_id}")
+
+        gguf_file = files[0]
+        print(f"   📦 Скачивание {gguf_file}...")
+        local_path = hf_hub_download(repo_id=model_id, filename=gguf_file)
+
+        # Для Whisper GGUF используем llama_cpp с whisper support
+        # Это упрощенная версия - для полноценной работы нужен whisper.cpp Python binding
+        raise NotImplementedError("GGUF Whisper требует whisper.cpp Python binding. Используйте faster-whisper с CTranslate2 форматом.")
+
+# 🔥 УЛУЧШЕННЫЙ: GENERIC LOADER С КОМПОЗИТНЫМ ПРОЦЕССОРОМ
+class GenericLoader(BaseASRLoader):
+    @property
+    def required_packages(self): return ["transformers", "accelerate"]
+    def load(self, model_id: str, device: str = "cuda"):
+        from transformers import AutoProcessor, AutoModelForMultimodalLM, AutoModelForSpeechSeq2Seq, AutoModelForCausalLM, AutoModelForCTC, pipeline
+
+        # 🔥 ПОПЫТКА 1: Стандартный AutoProcessor с trust_remote_code
+        processor = None
+        try:
+            processor = AutoProcessor.from_pretrained(model_id, trust_remote_code=True)
+            print("   ✅ AutoProcessor загружен")
+        except Exception as e1:
+            # 🔥 ПОПЫТКА 2: Композитный процессор (FeatureExtractor + Tokenizer)
+            try:
+                from transformers import AutoFeatureExtractor, AutoTokenizer
+                feature_extractor = AutoFeatureExtractor.from_pretrained(model_id, trust_remote_code=True)
+                tokenizer = AutoTokenizer.from_pretrained(model_id, trust_remote_code=True)
+
+                class CompositeProcessor:
+                    def __init__(self, fe, tok):
+                        self.feature_extractor = fe
+                        self.tokenizer = tok
+                    def __call__(self, audio, sampling_rate=16000, return_tensors="pt", **kwargs):
+                        features = self.feature_extractor(audio, sampling_rate=sampling_rate, return_tensors=return_tensors)
+                        return features
+                    def decode(self, *args, **kwargs):
+                        return self.tokenizer.decode(*args, **kwargs)
+                    def batch_decode(self, *args, **kwargs):
+                        return self.tokenizer.batch_decode(*args, **kwargs)
+                    @property
+                    def device(self):
+                        return torch.device(device)
+
+                processor = CompositeProcessor(feature_extractor, tokenizer)
+                print("   ✅ Загружено через композитный процессор (FeatureExtractor + Tokenizer)")
+            except Exception as e2:
+                raise ValueError(f"Не удалось инициализировать процессор. Ошибка 1: {e1}. Ошибка 2: {e2}")
+
+        # Загрузка модели
+        model = None
+        for ModelClass in [AutoModelForMultimodalLM, AutoModelForSpeechSeq2Seq, AutoModelForCTC, AutoModelForCausalLM]:
+            try:
+                model = ModelClass.from_pretrained(model_id, torch_dtype=torch.bfloat16, device_map="auto", trust_remote_code=True).eval()
+                print(f"   ✅ Модель загружена через {ModelClass.__name__}")
+                break
+            except Exception:
+                continue
+
+        if model is None:
+            raise ValueError("Не удалось загрузить веса модели ни одним из стандартных классов.")
+
+        # Создаем pipeline если возможно
+        try:
+            pipe = pipeline(
+                "automatic-speech-recognition",
+                model=model,
+                tokenizer=processor.tokenizer if hasattr(processor, 'tokenizer') else processor,
+                feature_extractor=getattr(processor, 'feature_extractor', None),
+                torch_dtype=torch.bfloat16,
+                device=0 if device == "cuda" else -1
+            )
+            return pipe, processor, {"max_new_tokens": 384, "do_sample": False}
+        except:
+            return model, processor, {"max_new_tokens": 384, "do_sample": False}
+
+LOADER_REGISTRY = {
+    "whisper": WhisperLoader(),
+    "faster-whisper": FasterWhisperLoader(),
+    "qwen-asr": QwenASRLoader(),
+    "ctc": CTCLoader(),
+    "funasr": FunASRLoader(),
+    "nemo": NeMoLoader(),
+    "onnx": ONNXLoader(),
+    "gguf": GGUFLoader()
+}
+
+def get_loader(architecture_family: str, model_id: str) -> BaseASRLoader:
+    arch = architecture_family.lower()
+    mid = model_id.lower()
+
+    # Приоритетная проверка
+    if "faster-whisper" in arch or "faster" in mid or "ct2" in mid or "ctranslate" in mid:
+        return LOADER_REGISTRY["faster-whisper"]
+    if "funasr" in arch or "paraformer" in mid or "sensevoice" in mid:
+        return LOADER_REGISTRY["funasr"]
+    if "nemo" in arch or "canary" in mid or "parakeet" in mid:
+        return LOADER_REGISTRY["nemo"]
+    if "onnx" in arch or mid.endswith("-onnx"):
+        return LOADER_REGISTRY["onnx"]
+    if "gguf" in arch or ".gguf" in mid:
+        return LOADER_REGISTRY["gguf"]
+    if "whisper" in arch or "kotoba" in arch:
+        return LOADER_REGISTRY["whisper"]
+    if "qwen-asr" in arch or "qwen" in arch:
+        return LOADER_REGISTRY["qwen-asr"]
+    if "ctc" in arch or "wav2vec2" in arch or "hubert" in arch:
+        return LOADER_REGISTRY["ctc"]
+
+    return GenericLoader()
+
+def detect_architecture_from_id(model_id: str) -> str:
+    m = model_id.lower()
+    # Только Apple-форматы не поддерживаются в Colab
+    if "coreml" in m or "mlx" in m:
+        return "unsupported_format"
+    if "faster-whisper" in m or "ct2" in m or "ctranslate" in m: return "faster-whisper"
+    if "funasr" in m or "paraformer" in m or "sensevoice" in m: return "funasr"
+    if "nemo" in m or "canary" in m or "parakeet" in m: return "nemo"
+    if "onnx" in m: return "onnx"
+    if "gguf" in m: return "gguf"
+    if "qwen" in m: return "qwen-asr"
+    if "whisper" in m or "kotoba" in m: return "whisper"
+    if "wav2vec2" in m or "hubert" in m or "wavlm" in m: return "ctc"
+    return "generic"
+
+# ============================================================
+# 🛡️ ЗАЩИТА И 🧹 ОЧИСТКА ТЕКСТА
+# ============================================================
+class RepetitionStoppingCriteria(StoppingCriteria):
+    def __init__(self, repeat_window=6, repeat_threshold=4):
+        self.repeat_window, self.repeat_threshold = repeat_window, repeat_threshold
+    def __call__(self, input_ids: torch.LongTensor, scores: torch.FloatTensor, **kwargs) -> bool:
+        if input_ids.shape[1] < self.repeat_window * self.repeat_threshold: return False
+        recent = input_ids[0, -self.repeat_window:].tolist()
+        for i in range(1, self.repeat_threshold):
+            if input_ids[0, -(self.repeat_window * (i + 1)) : -(self.repeat_window * i)].tolist() != recent: return False
+        return True
+
+class TextScorer:
+    @staticmethod
+    def is_japanese(text):
+        if not text: return False
+        jp = re.findall(r'[\u3000-\u9fff\u3040-\u309f\u30a0-\u30ff]', text)
+        return len(jp) / max(len(re.sub(r'\s', '', text)), 1) > 0.15
+
+    @staticmethod
+    def remove_repetitions(text):
+        if not text: return text
+        text = re.sub(r'((?:[\u3000-\u9fff\u3040-\u309f\u30a0-\u30ff]){1,4}[、,．.·\s]*)\1{2,}', r'\1', text)
+        return re.sub(r'[\s]{2,}', ' ', text).strip()
+
+    @staticmethod
+    def score(text):
+        if not text: return 0
+        cleaned = TextScorer.remove_repetitions(text)
+        jp = re.findall(r'[\u3000-\u9fff\u3040-\u309f\u30a0-\u30ff]', cleaned)
+        if not jp: return 0
+        if len(jp) > 25 and (len(set(jp)) / len(jp)) < 0.15: return -1000
+        return len(re.findall(r'[\u4e00-\u9fff]', cleaned)) * 5 + len(re.findall(r'[\u30a0-\u30ff]', cleaned)) * 3 + len(re.findall(r'[\u3040-\u309f]', cleaned)) * 2
+
+scorer = TextScorer()
+
+def clean_qwen_output(text):
+    text = re.sub(r'language\s+Japanese\s*<asr_text>\s*', '', text, flags=re.IGNORECASE)
+    return re.sub(r'<asr_text>\s*', '', text, flags=re.IGNORECASE).strip()
+
+# ============================================================
+# 🔄 ТРАНСКРИБАЦИЯ (UNIVERSAL)
+# ============================================================
+def transcribe(audio_path, gen_kwargs=None, arch_type="generic", model=None, processor=None):
+    if gen_kwargs is None: gen_kwargs = {}
+
+    # FASTER-WHISPER
+    if "faster_whisper" in str(type(model)).lower() or "WhisperModel" in str(type(model)):
+        try:
+            segments, info = model.transcribe(
+                audio_path,
+                beam_size=gen_kwargs.get("beam_size", 5),
+                language="ja",
+                vad_filter=gen_kwargs.get("vad_filter", True),
+                condition_on_previous_text=True
+            )
+            text = "".join([segment.text for segment in segments])
+            return text
+        except Exception as e:
+            print(f"   ⚠️ Ошибка faster-whisper: {str(e)[:100]}")
+            return ""
+
+    # FUNASR
+    if "funasr" in str(type(model)).lower() or "AutoModel" in str(type(model)):
+        try:
+            result = model.generate(input=audio_path, language=gen_kwargs.get("language", "ja"), batch_size_s=gen_kwargs.get("batch_size_s", 300))
+            if result and len(result) > 0:
+                text = result[0].get("text", "")
+                return text
+            return ""
+        except Exception as e:
+            print(f"   ⚠️ Ошибка FunASR: {str(e)[:100]}")
+            return ""
+
+    # NEMO
+    if "nemo" in str(type(model)).lower() or "EncDec" in str(type(model)):
+        try:
+            result = model.transcribe([audio_path])
+            if result and len(result) > 0:
+                return result[0]
+            return ""
+        except Exception as e:
+            print(f"   ⚠️ Ошибка NeMo: {str(e)[:100]}")
+            return ""
+
+    # QWEN
+    if ("qwen" in arch_type or hasattr(processor, "apply_transcription_request")):
+        try:
+            inputs = processor.apply_transcription_request(audio=audio_path, language="Japanese").to(model.device, model.dtype)
+            with torch.no_grad():
+                output_ids = model.generate(**inputs, **gen_kwargs)
+            generated_ids = output_ids[:, inputs["input_ids"].shape[1]:]
+            text = processor.decode(generated_ids, return_format="transcription_only")[0]
+            return clean_qwen_output(text)
+        except Exception as e1:
+            try:
+                prompt = "<|audio_bos|><|AUDIO|><|audio_eos|>\nGenerate the transcription in Japanese."
+                inputs = processor(audio=audio_path, text=prompt, return_tensors="pt", sampling_rate=16000)
+                inputs = {k: v.to(model.device) for k, v in inputs.items() if isinstance(v, torch.Tensor)}
+                with torch.no_grad():
+                    output_ids = model.generate(**inputs, **gen_kwargs)
+                text = processor.decode(output_ids[0], skip_special_tokens=True)
+                return clean_qwen_output(text)
+            except Exception as e2:
+                print(f"   ⚠️ Ошибка транскрипции (Qwen Fallback): {str(e2)[:100]}")
+                return ""
+
+    # ОБЫЧНЫЕ МОДЕЛИ (Whisper, CTC, Generic)
+    clean_kwargs = dict(gen_kwargs)
+    if arch_type in ['generic', 'llm-asr']:
+        clean_kwargs['stopping_criteria'] = StoppingCriteriaList([RepetitionStoppingCriteria(repeat_window=6, repeat_threshold=4)])
+        clean_kwargs.pop("max_length", None)
+
+    try:
+        if hasattr(model, "task") or "Pipeline" in str(type(model)):
+            result = model(audio_path, return_timestamps=False, generate_kwargs=clean_kwargs)
+            return clean_qwen_output(result["text"])
+        else:
+            inputs = processor(audio_path, sampling_rate=16000, return_tensors="pt")
+            inputs = {k: v.to(model.device) for k, v in inputs.items() if hasattr(v, 'to')}
+            with torch.no_grad():
+                output_ids = model.generate(**inputs, **clean_kwargs)
+            return clean_qwen_output(processor.decode(output_ids[0], skip_special_tokens=True))
+    except Exception as e:
+        print(f"   ⚠️ Ошибка транскрипции: {str(e)[:100]}")
+        return ""
+
+# ============================================================
+# 🎛️ ИНИЦИАЛИЗАЦИЯ МУЛЬТИ-МОДЕЛЬНОГО БЕНЧМАРКА
+# ============================================================
+SELECTED_MODELS_FILE = "/tmp/selected_models.json"
+
+if not os.path.exists(SELECTED_MODELS_FILE):
+    raise Exception(f"❌ Файл {SELECTED_MODELS_FILE} не найден!")
+
+with open(SELECTED_MODELS_FILE, 'r', encoding='utf-8') as f:
+    models_to_process = json.load(f)
+
+if not models_to_process or not isinstance(models_to_process, list):
+    raise Exception("❌ Список моделей пуст.")
+
+print(f"🚀 Запуск мульти-модельного бенчмарка для {len(models_to_process)} моделей.")
+
+files = sorted(list(set(f for ext in ["*.wav","*.mp3","*.flac","*.m4a","*.aac","*.ogg","*.mp4","*.mkv","*.webm", "*.avi"] for f in glob.glob(os.path.join(INPUT_DIR, ext)))))
+
+class VADMode(Enum):
+    NONE = "Без VAD"; SILERO = "Silero VAD (Стандарт)"; FIXED_10S = "Чанки 10 сек"; FIXED_15S = "Чанки 15 сек"
+
+try:
+    vm, vu = torch.hub.load('snakers4/silero-vad', 'silero_vad', force_reload=False, onnx=False, trust_repo=True)
+    get_speech_timestamps, _, _, _, _ = vu
+    VAD_ENABLED = True
+except Exception:
+    VAD_ENABLED = False
+
+vad_modes_to_test = [VADMode.SILERO, VADMode.FIXED_10S, VADMode.FIXED_15S]
+
+def apply_vad(audio_data, sr, mode: VADMode):
+    if mode == VADMode.NONE: return [(0, len(audio_data)/sr, audio_data)]
+    if mode.value.startswith("Чанки"):
+        chunk_sec = int(mode.value.split()[1]); chunks, chunk_samples = [], chunk_sec * sr
+        for i in range(0, len(audio_data), chunk_samples):
+            chunk = audio_data[i:i + chunk_samples]
+            if len(chunk) > sr * 0.5: chunks.append((i/sr, (i+len(chunk))/sr, chunk))
+        return chunks if chunks else [(0, len(audio_data)/sr, audio_data)]
+    if mode == VADMode.SILERO and VAD_ENABLED:
+        ts = get_speech_timestamps(audio_data, vm, threshold=0.3, min_speech_duration_ms=100, min_silence_duration_ms=300, speech_pad_ms=200, return_seconds=True)
+        return [(t['start'], t['end'], audio_data[int(t['start']*sr):int(t['end']*sr)]) for t in ts] if ts else [(0, len(audio_data)/sr, audio_data)]
+    return [(0, len(audio_data)/sr, audio_data)]
+
+print(f"\n🎵 Найдено файлов: {len(files)}")
+if not files: raise Exception(f"Нет файлов в {INPUT_DIR}")
+
+global_results = []
+
+# ============================================================
+# 🔥 ГЛАВНЫЙ ЦИКЛ ПО МОДЕЛЯМ
+# ============================================================
+for m_idx, model_data in enumerate(models_to_process, 1):
+    MODEL_ID = model_data["id"]
+    ARCH_FAMILY = model_data.get("architecture_family", "Unknown")
+
+    print(f"\n{'='*80}")
+    print(f"🔄 МОДЕЛЬ {m_idx}/{len(models_to_process)}: {MODEL_ID}")
+    print(f"🏗️ Архитектура: {ARCH_FAMILY} | VRAM: ~{model_data.get('vram_gb', '?')} GB")
+
+    gc.collect()
+    torch.cuda.empty_cache()
+
+    if ARCH_FAMILY == "Unknown" or not ARCH_FAMILY:
+        ARCH_FAMILY = detect_architecture_from_id(MODEL_ID)
+
+    if ARCH_FAMILY == "unsupported_format":
+        print(f"⚠️ ПРОПУСК: Модель {MODEL_ID} имеет формат (CoreML/MLX), который работает только на Apple Silicon и несовместим с NVIDIA GPU в Colab.")
+        continue
+
+    if ARCH_FAMILY == "Unknown" or not ARCH_FAMILY:
+        print(f"⚠️ Архитектура не распознана, будет использован GenericLoader.")
+
+    loader = get_loader(ARCH_FAMILY, MODEL_ID)
+    print(f"📦 Загрузчик: {loader.__class__.__name__}")
+
+    missing = [pkg for pkg in loader.required_packages if not check_package(pkg)]
+    if missing:
+        print(f"📥 Установка: {', '.join(missing)}...")
+        try:
+            subprocess.check_call([sys.executable, "-m", "pip", "install", "-q"] + missing)
+        except Exception as e:
+            print(f"❌ Ошибка установки пакетов: {e}. Пропуск модели.")
+            continue
+
+    print("⏳ Загрузка модели...")
+    try:
+        model, processor, default_kwargs = loader.load(MODEL_ID, device="cuda")
+    except Exception as e:
+        print(f"❌ Ошибка загрузки {MODEL_ID}: {e}. Пропуск.")
+        continue
+    print("✅ Модель загружена.")
+
+    # Выбор стратегий
+    if "faster-whisper" in ARCH_FAMILY:
+        strategies_to_test = [{"name": "faster_whisper_beam5", "params": {"beam_size": 5, "vad_filter": True}}]
+    elif "funasr" in ARCH_FAMILY:
+        strategies_to_test = [{"name": "funasr_default", "params": {"language": "ja", "batch_size_s": 300}}]
+    elif "nemo" in ARCH_FAMILY:
+        strategies_to_test = [{"name": "nemo_default", "params": {}}]
+    elif "qwen" in ARCH_FAMILY.lower():
+        strategies_to_test = [
+            {"name": "greedy_strict", "params": {"max_new_tokens": 384, "do_sample": False, "repetition_penalty": 1.1}},
+            {"name": "beam_4_ngram", "params": {"max_new_tokens": 384, "num_beams": 4, "do_sample": False, "no_repeat_ngram_size": 3, "repetition_penalty": 1.1}},
+            {"name": "temp_0.9_creative", "params": {"max_new_tokens": 384, "temperature": 0.9, "top_p": 0.95, "do_sample": True, "repetition_penalty": 1.05}}
+        ]
+    else:
+        strategies_to_test = [{"name": "default", "params": {"max_new_tokens": 384, "do_sample": False}}]
+
+    print(f"🧪 Стратегии: {[s['name'] for s in strategies_to_test]}")
+
+    timestamp = time.strftime("%Y%m%d_%H%M%S")
+    model_safe_name = MODEL_ID.replace("/", "_")
+    model_csv_path = os.path.join(OUTPUT_DIR, f"_BENCHMARK_{model_safe_name}_{timestamp}.csv")
+    model_report_path = os.path.join(OUTPUT_DIR, f"_REPORT_{model_safe_name}_{timestamp}.txt")
+
+    model_total_audio_time, model_total_inference_time = 0.0, 0.0
+    model_results = []
+
+    for idx, file in enumerate(files, 1):
+        base = os.path.splitext(os.path.basename(file))[0]
+        print(f"  [{idx}/{len(files)}] {os.path.basename(file)}")
+
+        audio_file, tmp_wav = file, None
+        if file.lower().endswith((".mp4",".mkv",".webm", ".avi")):
+            tmp_wav = os.path.join("/tmp", f"{base}.wav")
+            subprocess.run(["ffmpeg","-y","-i",file,"-vn","-ac","1","-ar","16000",tmp_wav], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=True)
+            audio_file = tmp_wav
+
+        audio_data, sr = sf.read(audio_file)
+        if len(audio_data.shape) > 1: audio_data = audio_data.mean(axis=1)
+
+        if sr != 16000:
+            try:
+                audio_tensor = torch.from_numpy(audio_data).float()
+                if len(audio_tensor.shape) == 1: audio_tensor = audio_tensor.unsqueeze(0)
+                resampler = torchaudio.transforms.Resample(orig_freq=sr, new_freq=16000)
+                audio_data = resampler(audio_tensor).squeeze(0).numpy()
+                sr = 16000
+            except Exception:
+                audio_data = librosa.resample(audio_data, orig_sr=sr, target_sr=16000)
+                sr = 16000
+
+        model_total_audio_time += len(audio_data) / sr
+        file_results = []
+
+        for vad_mode in vad_modes_to_test:
+            for strategy in strategies_to_test:
+                combo_text, combo_score, chunks_processed, strategy_start_time = "", 0, 0, time.time()
+
+                if "faster-whisper" in ARCH_FAMILY or "funasr" in ARCH_FAMILY or "nemo" in ARCH_FAMILY:
+                    chunks_to_process = [(0, len(audio_data)/sr, audio_data)]
+                else:
+                    chunks_to_process = apply_vad(audio_data, sr, vad_mode)
+
+                for si, (st, et, seg_audio) in enumerate(chunks_to_process, 1):
+                    seg_wav = os.path.join("/tmp", f"{base}_s{si}.wav")
+                    sf.write(seg_wav, seg_audio, sr)
+                    try:
+                        if strategy["params"].get("do_sample"): torch.manual_seed(42)
+                        t0 = time.time()
+                        raw_text = transcribe(seg_wav, strategy["params"], ARCH_FAMILY.lower(), model=model, processor=processor)
+                        model_total_inference_time += (time.time() - t0)
+                        if raw_text:
+                            combo_text += TextScorer.remove_repetitions(raw_text) + " "
+                            combo_score += scorer.score(raw_text); chunks_processed += 1
+                    finally:
+                        if os.path.exists(seg_wav): os.remove(seg_wav)
+                        torch.cuda.empty_cache()
+
+                strategy_elapsed = time.time() - strategy_start_time
+                combo_text = combo_text.strip()
+                if combo_text:
+                    is_ja = scorer.is_japanese(combo_text)
+                    vad_label = vad_mode.value if "faster-whisper" not in ARCH_FAMILY and "funasr" not in ARCH_FAMILY and "nemo" not in ARCH_FAMILY else "Native-VAD"
+                    res = {
+                        'model_id': MODEL_ID, 'file': os.path.basename(file), 'text': combo_text,
+                        'score': combo_score, 'vad': vad_label,
+                        'strategy': strategy['name'], 'is_japanese': is_ja, 'chunks': chunks_processed,
+                        'time_sec': round(strategy_elapsed, 2)
+                    }
+                    file_results.append(res); model_results.append(res); global_results.append(res)
+                    print(f"     {'✅' if is_ja and combo_score > 0 else '🚫' if combo_score < 0 else '⚠️'} {strategy['name']:<22} | Score: {combo_score:<5} | Time: {strategy_elapsed:5.1f}s | {combo_text[:60]}...")
+
+        valid = sorted([r for r in file_results if r['is_japanese'] and r['score'] > 0], key=lambda x: x['score'], reverse=True)
+        if valid:
+            best = valid[0]
+            out_txt_path = os.path.join(OUTPUT_DIR, f"{base}_{model_safe_name}.txt")
+            with open(out_txt_path, "w", encoding="utf-8") as f: f.write(best['text'])
+            print(f"  🏆 Лучший: Score {best['score']} ({best['vad']} + {best['strategy']}) -> {os.path.basename(out_txt_path)}")
+        else:
+            print(f"  ⚠️ Не найдено качественного японского текста")
+        if tmp_wav and os.path.exists(tmp_wav): os.remove(tmp_wav)
+
+    grouped = defaultdict(list)
+    for r in model_results:
+        grouped[r['file']].append(r)
+
+    with open(model_report_path, "w", encoding="utf-8") as f:
+        f.write(f"📊 ASR BENCHMARK | Модель: {MODEL_ID} | Архитектура: {ARCH_FAMILY} | Дата: {timestamp}\n" + "="*80 + "\n\n")
+        for fn, results in grouped.items():
+            f.write(f"📄 {fn}\n" + "-"*80 + "\n")
+            for i, r in enumerate(sorted(results, key=lambda x: x['score'], reverse=True)):
+                tag = "🏆" if i == 0 and r['score'] > 0 else ("🚫" if r['score'] < 0 else "🔹")
+                f.write(f"{tag} [{r['vad']}] [{r['strategy']}] | Score: {r['score']:<5} | Time: {r['time_sec']:5.1f}s\n   {r['text'][:150]}...\n\n")
+
+    with open(model_csv_path, "w", encoding="utf-8-sig", newline="") as f:
+        w = csv.DictWriter(f, fieldnames=['model_id', 'file', 'vad', 'strategy', 'score', 'time_sec', 'chunks', 'is_japanese', 'text'])
+        w.writeheader()
+        w.writerows(sorted(model_results, key=lambda x: (x['file'], -x['score'])))
+
+    rtf = model_total_inference_time / max(model_total_audio_time, 0.001)
+    print(f"  📄 Отчет: {model_report_path}")
+    print(f"  ⚡ RTF: {rtf:.3f} (Speedup: x{1/rtf if rtf > 0 else 0:.1f})")
+
+final_csv_path = os.path.join(OUTPUT_DIR, f"_ALL_MODELS_BENCHMARK_{time.strftime('%Y%m%d_%H%M%S')}.csv")
+with open(final_csv_path, "w", encoding="utf-8-sig", newline="") as f:
+    w = csv.DictWriter(f, fieldnames=['model_id', 'file', 'vad', 'strategy', 'score', 'time_sec', 'chunks', 'is_japanese', 'text'])
+    w.writeheader()
+    w.writerows(sorted(global_results, key=lambda x: (x['file'], -x['score'])))
+
+print(f"\n{'='*80}")
+print(f"🎉 МУЛЬТИ-МОДЕЛЬНЫЙ БЕНЧМАРК ЗАВЕРШЕН!")
+print(f"📊 Сводный CSV: {final_csv_path}")
+print(f"💡 Проверьте папку {OUTPUT_DIR} для просмотра всех .txt и отчетов.")
