@@ -248,10 +248,17 @@
             <option value="24">24 на стр.</option>
             <option value="48">48 на стр.</option>
           </select>
+          <select id="kinshipScanMode" class="catalog-select" title="Режим поиска новых карточек" aria-label="Режим поиска новых карточек">
+            <option value="manual">🖱️ Ручное сканирование</option>
+            <option value="auto">🔄 Автосканирование без прокрутки</option>
+          </select>
           <input id="kinshipSearch" type="search" class="catalog-select" style="min-width: 200px;" placeholder="Поиск по имени или паре..." />
           <button type="button" id="btnScanMoreTitles" class="btn-scan-more" title="Просканировать новые популярные тайтлы Shikimori">
             ✨ Сканировать ещё
           </button>
+          <span id="kinshipAutoScanStatus" style="display:none; align-items:center; gap:6px; color:var(--text-muted); font-size:.78rem; padding:7px 9px; border:1px solid var(--border-color); border-radius:10px;">
+            <span class="status-dot pulsing"></span> Автосканирование включено
+          </span>
         </div>
       </div>
 
