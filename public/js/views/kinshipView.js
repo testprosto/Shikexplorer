@@ -204,6 +204,7 @@ async function loadKinshipData(opts = {}) {
       prefetchedPages.delete(currentKey);
     }
 
+    window.__lastKinshipResponse = data;
     const items = data.items || [];
 
     if (data.tagCounts) {
@@ -233,10 +234,29 @@ async function loadKinshipData(opts = {}) {
     renderPairsGrid(grid, items);
 
     if (paginationWrap) {
-      renderPagination(paginationWrap, data.page, data.totalPages, (newPage) => {
-        state.kinship.page = newPage;
-        router.setParams({ page: newPage });
-        loadKinshipData();
+      renderPagination(paginationWrap, data.page, data.totalPages, async (newPage) => {
+        // At the end of the currently collected dataset, "Ещё тайтлы" must
+        // start a new scan batch instead of requesting an empty page 2.
+        if (newPage > data.totalPages && data.hasMoreScan) {
+          state.kinship.page = data.page || 1;
+          router.setParams({ page: state.kinship.page });
+          await loadKinshipData({ scanMore: true });
+
+          // A scan may add fewer items than required for another full page.
+          // Move forward only when the refreshed dataset actually has that page.
+          const refreshed = window.__lastKinshipResponse;
+          if (refreshed && refreshed.totalPages >= newPage) {
+            state.kinship.page = newPage;
+            router.setParams({ page: newPage });
+            await loadKinshipData();
+          } else {
+            showToast('Новые тайтлы проверены. Нажмите «Ещё тайтлы» снова, чтобы продолжить расширение базы.', 'info');
+          }
+        } else {
+          state.kinship.page = newPage;
+          router.setParams({ page: newPage });
+          await loadKinshipData();
+        }
         window.scrollTo({ top: grid.offsetTop - 100, behavior: 'smooth' });
       }, { hasMoreScan: Boolean(data.hasMoreScan) });
     }
@@ -256,7 +276,10 @@ async function loadKinshipData(opts = {}) {
 
 async function prefetchNextPage(currentData) {
   const nextPage = (currentData.page || 1) + 1;
-  if (nextPage > (currentData.totalPages || 1) && !currentData.hasMoreScan) return;
+  // The next page beyond totalPages is a scan action, not a normal page fetch.
+  // Scanning here in the background caused a stale page-2 cache and made the
+  // visible "Ещё тайтлы" button appear to do nothing.
+  if (nextPage > (currentData.totalPages || 1)) return;
 
   const nextKey = getKinshipCacheKey(nextPage);
   if (prefetchedPages.has(nextKey) || prefetchInFlightKey === nextKey) return;
