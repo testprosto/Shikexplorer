@@ -40,7 +40,6 @@ module.exports = async (req, res) => {
     return;
   }
 
-  const startedAt = Date.now();
   try {
     const canEdgeCache = req.method === 'GET' &&
       apiName !== 'kinship-status' &&
@@ -59,7 +58,6 @@ module.exports = async (req, res) => {
 
     const handler = require(filePath);
     await handler(req, res);
-    console.info(`[Vercel API] /api/${apiName} completed in ${Date.now() - startedAt}ms`);
   } catch (err) {
     console.error(`[Vercel API Error] /api/${apiName}:`, err);
     if (!res.headersSent) {
