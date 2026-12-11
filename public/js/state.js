@@ -20,7 +20,8 @@ class AppState {
       sort: 'default',
       search: '',
       page: 1,
-      limit: 18
+      limit: 18,
+      scanMode: localStorage.getItem('shiki_kinship_scan_mode') === 'auto' ? 'auto' : 'manual'
     };
 
     // Characters catalog state
