@@ -266,12 +266,14 @@ async function loadKinshipData(opts = {}) {
       showToast(`Просканированы новые тайтлы! Всего связей: ${data.total}`, 'success');
     }
 
+    // В режиме автосканирования показываем только текущую страницу (items уже
+    // пришли с серверной пагинацией), а не добавляем новые карточки в конец списка.
+    // Сохраняем позицию просмотра, чтобы тихое обновление не отправляло страницу вниз.
+    const preservedScrollY = opts.preserveScroll ? window.scrollY : null;
     renderPairsGrid(grid, items);
 
-    // После сканирования прокручиваем к реально добавленной карточке,
-    // а не просто к началу сетки. Это сохраняет ощущение непрерывного списка.
     if (opts.preserveScroll) {
-      // Quiet auto mode: keep the user's current viewport exactly where it is.
+      requestAnimationFrame(() => window.scrollTo(0, preservedScrollY));
     } else if (opts.focusFirstCard) {
       requestAnimationFrame(() => scrollToKinshipCard('first'));
     } else if (opts.focusNewCard && previousData &&
@@ -282,6 +284,9 @@ async function loadKinshipData(opts = {}) {
     }
 
     if (paginationWrap) {
+      // Pagination is always based on the selected page size. In auto mode,
+      // newly discovered pairs increase totalPages; they never extend the
+      // current page beyond the configured limit.
       renderPagination(paginationWrap, data.page, data.totalPages, async (newPage) => {
         // At the end of the currently collected dataset, "Ещё тайтлы" must
         // start a new scan batch instead of requesting an empty page 2.
@@ -369,7 +374,7 @@ async function runAutoScanStep() {
     const data = await loadKinshipData({ scanMore: true, silent: true, preserveScroll: true });
     autoScanErrorShown = false;
     if (data && data.hasMoreScan) {
-      if (status) status.innerHTML = '<span class="status-dot pulsing"></span> Автосканирование включено';
+      if (status) status.innerHTML = `<span class="status-dot pulsing"></span> Автосканирование · стр. ${data.page}/${data.totalPages} · ${data.total} карточек`;
       scheduleAutoScan(2500);
     } else if (!data) {
       if (status) status.innerHTML = '<span class="status-dot"></span> Повторная попытка через 12 сек.';
