@@ -669,3 +669,86 @@
 .kinship-group-title{display:flex;align-items:center;gap:12px;min-width:0}.kinship-group-title img{width:48px;height:64px;object-fit:cover;border-radius:9px}.kinship-group-title h3{margin:0;font-size:1.05rem}.kinship-group-title span{color:var(--text-muted);font-size:.82rem}
 .kinship-group-cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,340px),1fr));gap:16px}
 .kinship-detail-view{grid-column:1/-1}.kinship-detail-toolbar{display:flex;align-items:center;gap:14px;flex-wrap:wrap;margin-bottom:18px;padding:14px;border:1px solid var(--border,rgba(255,255,255,.1));border-radius:16px}.kinship-detail-toolbar h2{margin:0;font-size:1.15rem}.kinship-detail-toolbar span{font-size:.8rem;color:var(--text-muted)}.kinship-live-indicator{margin-left:auto}.kinship-live-indicator i{display:inline-block;width:7px;height:7px;border-radius:50%;background:#4ade80;margin-right:6px}.kinship-detail-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,340px),1fr));gap:16px}
+
+/* Kinship collection: visually unified anime groups */
+.kinship-anime-group {
+  grid-column: 1 / -1;
+  min-width: 0;
+  margin: 8px 0 18px;
+  padding: clamp(12px, 2vw, 22px);
+  border: 1px solid rgba(148, 163, 184, .20);
+  border-radius: 22px;
+  background: linear-gradient(145deg, rgba(20, 27, 48, .96), rgba(12, 17, 32, .94));
+  box-shadow: 0 14px 38px rgba(0,0,0,.22), inset 0 1px 0 rgba(255,255,255,.035);
+  overflow: hidden;
+}
+.kinship-group-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  padding: 0 0 15px;
+  margin-bottom: 16px;
+  border-bottom: 1px solid rgba(148,163,184,.16);
+}
+.kinship-group-title { display:flex; align-items:center; gap:14px; min-width:0; }
+.kinship-group-title > img {
+  width: 58px; height: 78px; flex: 0 0 58px; object-fit:cover;
+  border-radius: 11px; border:1px solid rgba(255,255,255,.18);
+  box-shadow: 0 6px 18px rgba(0,0,0,.3);
+}
+.kinship-group-title > span { font-size: 1.8rem; width:58px; text-align:center; }
+.kinship-group-title h3 { margin:0 0 5px; font-size:clamp(1rem,2vw,1.22rem); line-height:1.25; color:#f8fafc; }
+.kinship-group-title span:not(:first-child) { color:#aab7ca; font-size:.82rem; }
+.kinship-group-count { display:block; color:#aab7ca; font-size:.8rem; }
+.kinship-group-actions { display:flex; align-items:center; gap:10px; flex-wrap:wrap; }
+.kinship-group-cards {
+  display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:12px;
+}
+.kinship-group-cards .kinship-pair-card {
+  min-width:0; padding:14px; gap:10px; border-radius:15px;
+  background:rgba(7, 12, 25, .58); box-shadow:none; animation:none;
+}
+.kinship-group-cards .kinship-pair-card:hover { transform:translateY(-2px); box-shadow:0 8px 20px rgba(0,0,0,.2); }
+.kinship-group-cards .pair-card-header { gap:8px; }
+.kinship-group-cards .pair-anime-badge { display:none; }
+.kinship-group-cards .kinship-split-container { padding:10px; gap:9px; background:rgba(255,255,255,.025); }
+.kinship-group-cards .kinship-avatar-wrap { width:58px !important; height:76px !important; }
+.kinship-group-cards .slot-char-col { gap:9px; }
+.kinship-group-cards .kinship-char-name { font-size:.94rem; white-space:normal; overflow-wrap:anywhere; }
+.kinship-group-cards .kinship-char-orig { font-size:.72rem; }
+.kinship-group-cards .slot-title { font-size:.72rem; }
+.kinship-group-cards .kinship-split-divider { min-width:44px; }
+.kinship-group-cards .divider-anime-poster { width:38px; height:52px; }
+.kinship-group-cards .pair-note { margin:0; font-size:.78rem; line-height:1.4; }
+.kinship-show-all { min-height:40px; padding:9px 15px; border-radius:12px; white-space:nowrap; }
+.kinship-group-footnote { color:#9aa9bf; font-size:.78rem; margin:13px 2px 0; }
+.kinship-detail-view { width:100%; }
+.kinship-detail-toolbar {
+  display:flex; align-items:center; gap:14px; flex-wrap:wrap;
+  padding:14px; margin-bottom:16px; border:1px solid rgba(148,163,184,.2);
+  border-radius:16px; background:rgba(15,23,42,.9);
+}
+.kinship-detail-toolbar > div { flex:1; min-width:160px; }
+.kinship-detail-toolbar h2 { margin:0 0 4px; font-size:1.15rem; }
+.kinship-detail-toolbar span { color:#aab7ca; font-size:.82rem; }
+.kinship-live-indicator { display:inline-flex; align-items:center; gap:7px; }
+.kinship-live-indicator i { width:8px; height:8px; border-radius:50%; background:#34d399; box-shadow:0 0 10px #34d399; }
+.kinship-detail-grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:14px; }
+.kinship-detail-grid .kinship-pair-card { min-width:0; }
+@media (max-width: 760px) {
+  .kinship-group-header { align-items:flex-start; }
+  .kinship-group-actions { width:100%; }
+  .kinship-show-all { width:100%; }
+  .kinship-group-cards, .kinship-detail-grid { grid-template-columns:1fr; }
+  .kinship-group-cards .kinship-split-container { flex-direction:row; }
+  .kinship-group-cards .kinship-split-slot { flex:1 1 0; }
+  .kinship-group-cards .kinship-split-divider { flex:0 0 42px; }
+}
+@media (max-width: 390px) {
+  .kinship-group-cards .kinship-split-container { padding:8px 5px; gap:5px; }
+  .kinship-group-cards .kinship-avatar-wrap { width:46px !important; height:62px !important; }
+  .kinship-group-cards .kinship-char-name { font-size:.82rem; }
+  .kinship-group-cards .pill-role-slot { font-size:.65rem; padding:2px 6px; }
+}
+.kinship-group-cards .kinship-split-container { flex-direction:row; }
