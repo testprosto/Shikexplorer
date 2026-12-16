@@ -662,3 +662,10 @@
 .shiki-mini-card:hover .shiki-mini-btn {
   filter: brightness(1.16);
 }
+
+/* Kinship cards grouped by anime title */
+.kinship-anime-group{grid-column:1/-1;min-width:0;margin:4px 0 22px;padding:14px;border:1px solid var(--border,rgba(255,255,255,.1));border-radius:18px;background:rgba(255,255,255,.025)}
+.kinship-group-header{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:14px}
+.kinship-group-title{display:flex;align-items:center;gap:12px;min-width:0}.kinship-group-title img{width:48px;height:64px;object-fit:cover;border-radius:9px}.kinship-group-title h3{margin:0;font-size:1.05rem}.kinship-group-title span{color:var(--text-muted);font-size:.82rem}
+.kinship-group-cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,340px),1fr));gap:16px}
+.kinship-detail-view{grid-column:1/-1}.kinship-detail-toolbar{display:flex;align-items:center;gap:14px;flex-wrap:wrap;margin-bottom:18px;padding:14px;border:1px solid var(--border,rgba(255,255,255,.1));border-radius:16px}.kinship-detail-toolbar h2{margin:0;font-size:1.15rem}.kinship-detail-toolbar span{font-size:.8rem;color:var(--text-muted)}.kinship-live-indicator{margin-left:auto}.kinship-live-indicator i{display:inline-block;width:7px;height:7px;border-radius:50%;background:#4ade80;margin-right:6px}.kinship-detail-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,340px),1fr));gap:16px}
