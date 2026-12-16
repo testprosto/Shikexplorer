@@ -518,10 +518,12 @@ function renderGroupedPairsGrid(container, pairs) {
     const shown = group.pairs.slice(0, 5);
     html += `<section class="kinship-anime-group" data-group-anime="${String(group.id)}">
       <header class="kinship-group-header">
-        <div class="kinship-group-title">${group.image ? `<img src="${normalizeImageUrl(group.image)}" ${imgFallbackAttr()} alt="" />` : '<span>🎬</span>'}
-          <div><h3>${group.name}</h3><span>${group.pairs.length} ${group.pairs.length === 1 ? 'связь' : 'связей'}</span></div></div>
-        ${group.pairs.length > 5 ? `<button class="btn-submit kinship-show-all" type="button" data-anime-id="${group.id}" data-anime-name="${encodeURIComponent(group.name)}">Показать все (${group.pairs.length})</button>` : ''}
-      </header><div class="kinship-group-cards" data-group-cards="${index}"></div></section>`;
+        <div class="kinship-group-title">${group.image ? `<img src="${normalizeImageUrl(group.image)}" ${imgFallbackAttr()} alt="Постер ${group.name}" loading="lazy" />` : '<span>🎬</span>'}
+          <div><h3>${group.name}</h3><span class="kinship-group-count">${group.pairs.length} ${group.pairs.length === 1 ? 'семейная связь' : 'семейных связей'}</span></div></div>
+        <div class="kinship-group-actions">${group.pairs.length > 5 ? `<button class="btn-submit kinship-show-all" type="button" data-anime-id="${group.id}" data-anime-name="${encodeURIComponent(group.name)}">Показать все связи · ${group.pairs.length}</button>` : ''}</div>
+      </header><div class="kinship-group-cards" data-group-cards="${index}"></div>
+      ${group.pairs.length > 5 ? `<p class="kinship-group-footnote">Показаны первые 5 связей. Остальные находятся внутри этой группы.</p>` : ''}
+      </section>`;
   });
   container.innerHTML = html;
   groups.forEach((group, index) => {
@@ -540,15 +542,17 @@ function renderGroupedPairsGrid(container, pairs) {
 
 async function refreshKinshipDetail() {
   if (!kinshipDetailAnime) return;
-  const query = { tag: state.kinship.tag, animeId: kinshipDetailAnime.id, search: state.kinship.search, sort: state.kinship.sort, page: 1, limit: 100 };
+  const requestedAnimeId = String(kinshipDetailAnime.id);
+  const query = { tag: state.kinship.tag, animeId: requestedAnimeId, search: state.kinship.search, sort: state.kinship.sort, page: 1, limit: 100 };
   const result = await api.getKinshipPairs(query);
   const allItems = [...(result.items || [])];
   const pages = Math.min(100, Number(result.totalPages || 1));
   for (let page = 2; page <= pages; page++) {
-    if (!kinshipDetailAnime) return;
+    if (!kinshipDetailAnime || String(kinshipDetailAnime.id) !== requestedAnimeId) return;
     const next = await api.getKinshipPairs({ ...query, page });
     allItems.push(...(next.items || []));
   }
+  if (!kinshipDetailAnime || String(kinshipDetailAnime.id) !== requestedAnimeId) return;
   kinshipDetailPairs = allItems;
   kinshipDetailLoading = false;
   const grid = document.getElementById('kinshipGrid');
